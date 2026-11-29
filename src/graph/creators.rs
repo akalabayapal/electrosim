@@ -16,8 +16,8 @@ impl Graph {
     pub fn new(name: String) -> Self {
         return Self {
             name: name,
-            elements: BTreeSet::new(),
-            nodes: BTreeSet::new(),
+            elements: Vec::new(),
+            nodes: Vec::new(),
             gnd_node: None,
         };
     }
@@ -27,11 +27,11 @@ impl Graph {
         let node = Rc::new(Node {
             name: "N".to_string() + &(self.nodes.len()+1).to_string(),
             num_elements: 0,
-            elements: RefCell::new(BTreeSet::new()),
+            elements: RefCell::new(Vec::new()),
         });
 
         // Add the node to graph
-        self.nodes.insert(Rc::clone(&node));
+        self.nodes.push(Rc::clone(&node));
         return (node,"N".to_string() + &(self.nodes.len()+1).to_string());
     }
 
@@ -52,7 +52,7 @@ impl Graph {
         });
 
         // adding the element to graph
-        self.elements.insert(Rc::clone(&resistor));
+        self.elements.push(Rc::clone(&resistor));
 
         return (resistor, "R".to_string() + &(self.elements.len()+1).to_string());
     }
@@ -68,7 +68,7 @@ impl Graph {
         });
 
         // adding the element to graph
-        self.elements.insert(Rc::clone(&cap));
+        self.elements.push(Rc::clone(&cap));
 
         return (cap,  "C".to_string() + &(self.nodes.len()+1).to_string());
     }
@@ -82,7 +82,7 @@ impl Graph {
         });
 
         // adding the element to graph
-        self.elements.insert(Rc::clone(&inductor));
+        self.elements.push(Rc::clone(&inductor));
 
         return (inductor , "I".to_string() + &(self.elements.len()+1).to_string());
     }
@@ -96,12 +96,13 @@ impl Graph {
         });
 
         // adding the element to graph
-        self.elements.insert(Rc::clone(&vs));
+        self.elements.push(Rc::clone(&vs));
 
         return (vs, "V".to_string() + &(self.elements.len()+1).to_string());
     }
 
     pub fn attach(&self,element: &Rc<BaseElement>,nodes: Vec<&Rc<Node>>) -> Result<(), AttachError> {
+
 
     // 1. attached before?
     if !element.nodes.borrow().is_empty() {
@@ -121,7 +122,7 @@ impl Graph {
     // 4. only now change anything
     for node in nodes {
         element.nodes.borrow_mut().push(Rc::clone(node));
-        node.elements.borrow_mut().insert(Rc::clone(element));
+        node.elements.borrow_mut().push(Rc::clone(element));
     }
     Ok(())
 }

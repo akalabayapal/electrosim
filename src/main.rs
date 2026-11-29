@@ -2,6 +2,7 @@
 pub mod core;
 mod graph;
 mod validation;
+#[cfg(test)] mod tests;
 
 use crate::{
     core::spice::{OpResult, SimError, SimOut, SimResult, Spice, SpiceCompilationMode,}, 
