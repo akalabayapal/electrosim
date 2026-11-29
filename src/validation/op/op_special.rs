@@ -24,10 +24,16 @@ pub fn validate_node_gnd_connection(graph: &Graph) -> Vec<BaseReturnValidation> 
 
     let visited = bfs_graph(graph, root_node);
 
+    // make a union also
+    let mut union = Union::new();
+
     for node in graph.nodes.iter() {
         if visited.contains(&node.name) {
             continue;
         }
+
+        // add it to union also
+        union.add_node(&node.name);
 
         let elements = node.elements.borrow();
 

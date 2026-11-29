@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 ordered-float = "5.5.1"
+uuid = { version = "1.29", features = ["v4"] }

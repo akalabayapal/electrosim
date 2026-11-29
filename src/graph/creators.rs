@@ -23,15 +23,16 @@ impl Graph {
     }
 
     pub fn add_node(&mut self) -> (Rc<Node>,String) {
+        
         let node = Rc::new(Node {
-            name: self.nodes.len().to_string() + "N",
+            name: "N".to_string() + &(self.nodes.len()+1).to_string(),
             num_elements: 0,
             elements: RefCell::new(BTreeSet::new()),
         });
 
         // Add the node to graph
         self.nodes.insert(Rc::clone(&node));
-        return (node,self.nodes.len().to_string() + "N");
+        return (node,"N".to_string() + &(self.nodes.len()+1).to_string());
     }
 
     pub fn set_gnd_node(&mut self, node: &Rc<Node>) {
@@ -41,31 +42,35 @@ impl Graph {
     }
 
     pub fn add_resistor(&mut self, value: f64) -> (Rc<BaseElement>, String) {
+
+
         let resistor = Rc::new(BaseElement {
             value: ordered_float::OrderedFloat(value),
             unit: ElementType::Resistor,
             nodes: RefCell::new(Vec::new()),
-            name: self.elements.len().to_string() + "E",
+            name: "R".to_string() + &(self.elements.len()+1).to_string(),
         });
 
         // adding the element to graph
         self.elements.insert(Rc::clone(&resistor));
 
-        return (resistor, self.elements.len().to_string() + "E");
+        return (resistor, "R".to_string() + &(self.elements.len()+1).to_string());
     }
 
     pub fn add_capacitor(&mut self, value: f64) -> (Rc<BaseElement>, String) {
+
+
         let cap = Rc::new(BaseElement {
             value: ordered_float::OrderedFloat(value),
             unit: ElementType::Capacitor,
             nodes: RefCell::new(Vec::new()),
-            name: self.elements.len().to_string() + "E",
+            name: "C".to_string() + &(self.elements.len()+1).to_string(),
         });
 
         // adding the element to graph
         self.elements.insert(Rc::clone(&cap));
 
-        return (cap,  self.elements.len().to_string() + "E" );
+        return (cap,  "C".to_string() + &(self.nodes.len()+1).to_string());
     }
 
     pub fn add_inductor(&mut self, value: f64) -> (Rc<BaseElement>,String) {
@@ -73,13 +78,13 @@ impl Graph {
             value: ordered_float::OrderedFloat(value),
             unit: ElementType::Inductor,
             nodes: RefCell::new(Vec::new()),
-            name: self.elements.len().to_string() + "E",
+            name: "I".to_string() + &(self.elements.len()+1).to_string(),
         });
 
         // adding the element to graph
         self.elements.insert(Rc::clone(&inductor));
 
-        return (inductor ,  self.elements.len().to_string() + "E");
+        return (inductor , "I".to_string() + &(self.elements.len()+1).to_string());
     }
 
     pub fn add_vsource(&mut self, value: f64) -> (Rc<BaseElement>,String) {
@@ -87,21 +92,16 @@ impl Graph {
             value: ordered_float::OrderedFloat(value),
             unit: ElementType::VolatageSource,
             nodes: RefCell::new(Vec::new()),
-            name: self.elements.len().to_string() + "E",
+            name: "V".to_string() + &(self.elements.len()+1).to_string(),
         });
 
         // adding the element to graph
         self.elements.insert(Rc::clone(&vs));
 
-        return (vs, self.elements.len().to_string() + "E");
+        return (vs, "V".to_string() + &(self.elements.len()+1).to_string());
     }
 
-    pub fn attach(
-    &self,
-    element: &Rc<BaseElement>,
-    nodes: Vec<&Rc<Node>>,
-) -> Result<(), AttachError> {
-
+    pub fn attach(&self,element: &Rc<BaseElement>,nodes: Vec<&Rc<Node>>) -> Result<(), AttachError> {
 
     // 1. attached before?
     if !element.nodes.borrow().is_empty() {
