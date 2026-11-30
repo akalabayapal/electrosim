@@ -33,6 +33,10 @@ impl Element for Resistor {
 
     fn value_text(&self) -> String { self.value.to_string() }
 
+    fn allow_value(&self) -> (bool,bool,ValueType) {
+        return (false,false,ValueType::Real);
+    }
+
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name.to_lowercase())] }
 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
@@ -55,6 +59,10 @@ impl Element for Capacitor {
     fn value(&self) -> f64 {self.value}
 
     fn value_text(&self) -> String { self.value.to_string() }
+
+    fn allow_value(&self) -> (bool,bool,ValueType) {
+        return (false,false,ValueType::Real);
+    }
 
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name.to_lowercase())] }
@@ -79,6 +87,9 @@ impl Element for Inductor {
  
     fn value_text(&self) -> String { self.value.to_string() }
 
+    fn allow_value(&self) -> (bool,bool,ValueType) {
+        return (false,false,ValueType::Real);
+    }
     
 
     fn probes(&self) -> Vec<String> { vec![] }
@@ -100,6 +111,10 @@ impl Element for VoltageSource {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
 
     fn value_text(&self) -> String { format!("DC {}", self.value) }
+
+    fn allow_value(&self) -> (bool,bool,ValueType) {
+        return (true,false,ValueType::Real);
+    }
 
     fn value(&self) -> f64 {self.value}
 

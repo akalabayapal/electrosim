@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 // TODO: adjust these paths to your crate layout
 use crate::graph::elements::*;
-use crate::validation::component::*;
-use crate::validation::node::*;
+use crate::validation::component_validation::*;
+use crate::validation::node_validation::*;
 use crate::validation::op::op_special::validate_lv_loop_connection;
 use crate::validation::op::op_special::validate_node_gnd_connection;
 use crate::validation::op::*;
@@ -242,7 +242,7 @@ fn unattached_element_is_an_error() {
     let mut g = Graph::new("t".to_string());
     let (r, _) = g.add_resistor(10.0);
     assert!(errors(&validate_basic_ele(&dynamic(&r))) >= 1);
-    assert_eq!(get_unused_elements(&g).len(), 1);
+    assert_eq!(validate_node_existance_and_unused_elements(&g).len(), 1); // Meged to same function to efficiency
 }
 
 // ================= validation: nodes =================
@@ -255,13 +255,13 @@ fn node_from_another_graph_is_detected() {
     let (foreign, _) = g2.add_node(); // same name as `a`, different graph
     let (r, _) = g1.add_resistor(10.0);
     g1.attach(&r, vec![&a, &foreign]).unwrap();
-    assert_eq!(validate_node_existance(&g1).len(), 1);
+    assert_eq!(validate_node_existance_and_unused_elements(&g1).len(), 1);
 }
 
 #[test]
 fn own_nodes_pass_existence_check() {
     let (g, _, _, _) = series();
-    assert!(validate_node_existance(&g).is_empty());
+    assert!(validate_node_existance_and_unused_elements(&g).is_empty());
 }
 
 #[test]
@@ -553,7 +553,7 @@ fn e2e_series_circuit_matches_hand_math() {
 fn e2e_floating_circuit_is_refused_before_ngspice() {
     let g = with_cap(false);
     let spice = Spice::new( &NGSPICE.to_string(), &TEMP.to_string());
-    match spice.simulate(&g, SpiceCompilationMode::OP, 5000, false) {
+    match spice.simulate(&g, SpiceCompilationMode::OP, 5000, true) {
         Err(SimError::ValidationError(issues)) => assert!(errors(&issues) >= 1),
         other => panic!("expected ValidationError, got {}", if other.is_ok() { "Ok" } else { "another error" }),
     }

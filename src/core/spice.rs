@@ -1,6 +1,6 @@
 use core::{error, fmt, time};
 use std::{collections::HashMap, fs, hash::Hash, path::Path, time::Duration};
-use crate::{core::spice::{compiler::compile_spice_op, executor::execute_spice_netlist, reader::{Variable, VariableType, fetch_real}}, graph::{self, elements::Graph}, validation::{self, node, op::run_validation_op, validation_return::{BaseReturnValidation, ErrorType::{self, Warning}}}};
+use crate::{core::spice::{compiler::compile_spice_op, executor::execute_spice_netlist, reader::{Variable, VariableType, fetch_real}}, graph::{self, elements::Graph}, validation::{self, node_validation, op::run_validation_op, validation_return::{BaseReturnValidation, ErrorType::{self, Warning}}}};
 
 pub mod compiler;
 pub mod executor;

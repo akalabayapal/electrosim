@@ -1,7 +1,7 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-
+use uuid::Uuid;
 use crate::core::spice::reader::Variable;
 
 
@@ -34,9 +34,17 @@ impl ElementCore {
 }
 // ========================================================================================
 
+
 pub struct Node {
     pub name: String,
     pub elements: RefCell<Vec<Rc<dyn Element>>>,
+    pub uid_name : String // Unique name 
+}
+
+pub enum ValueType {
+    Real,
+    Complex,
+    PureImg
 }
 
 // ---------- the trait: required methods, then provided (default) ones ----------
@@ -56,7 +64,9 @@ pub trait Element {
 
     fn probes(&self) -> Vec<String>; // extra vectors for the `save` line . [The ngspice do not save all auto we need to mention]
 
-    /// Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
+    fn allow_value(&self) -> (bool,bool,ValueType);
+
+    // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String>;
 
     // provided: built from the required ones, like a base-class method . This is checked by the basic_element checker
@@ -94,6 +104,7 @@ pub struct Graph {
     pub name : String,
     pub elements: Vec<Rc<dyn Element>>,
     elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
+    node_names : HashSet<String>, // For O(1) look-ups for the node elements
     pub nodes: Vec<Rc<Node>>,
     pub gnd_node: Option<Rc<Node>>,
     pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
@@ -103,7 +114,14 @@ pub struct Graph {
 // Init and some other methods  to be defined from here as the elements_index can't be got from there
 impl Graph {
     pub fn new(name : String) -> Self {
-        Graph { name : name, elements: Vec::new(), nodes: Vec::new(), gnd_node: None, counters: HashMap::new() , elements_index : HashMap::new() }
+        Graph {
+            name : name, 
+            elements: Vec::new(), 
+            nodes: Vec::new(), 
+            gnd_node: None, counters: HashMap::new() , 
+            elements_index : HashMap::new() ,
+            node_names : HashSet::new() 
+         }
     }
 
     pub fn push_element(&mut self, e: Rc<dyn Element>) {
@@ -113,8 +131,17 @@ impl Graph {
 
 
     pub fn element_by_name(&self, name: &str) -> Option<&Rc<dyn Element>> {
-
         return self.elements_index.get(name).map(|&i| &self.elements[i]);
+    }
 
+    pub fn push_node(&mut self , e : Rc<Node>) {
+
+        self.node_names.insert(e.uid_name.to_string());
+        self.nodes.push(e);  
+
+    }
+
+    pub fn node_exists(&self , name : &String) -> bool {
+        return self.node_names.contains(name);
     }
 }

@@ -1,4 +1,5 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use uuid::Uuid;
 
 use crate::graph::elements::*;
 use crate::graph::dc_implementation::*;
@@ -14,8 +15,8 @@ impl Graph {
 
     pub fn add_node(&mut self) -> (Rc<Node>,String) {
         let name = self.next_name('N');
-        let node = Rc::new(Node { name:name.clone() , elements: RefCell::new(Vec::new()) });
-        self.nodes.push(Rc::clone(&node));
+        let node = Rc::new(Node { name:name.clone() , uid_name :Uuid::new_v4().to_string()  , elements: RefCell::new(Vec::new()) });
+        self.push_node(Rc::clone(&node));
         (node,name)
     }
 

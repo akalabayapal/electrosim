@@ -1,6 +1,6 @@
 // Component level validations
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use std::f32::consts::E;
 use std::hash::Hash;
@@ -19,20 +19,40 @@ pub fn validate_gnd_node(graph : &Graph) -> BaseReturnValidation {
         return  BaseReturnValidation { 
             is_error: true, 
             error_type: Some(ErrorType::WiringIssue),
-            error_msg: Some("The graph do not contains a GND reference . Please add a GND node using set_gnd() function.".to_string())
+            error_msg: Some("The graph do not contains a GND reference. 
+            Without GND reference simulator can not calculate node volatages. 
+            Please add a GND node using set_gnd() function.".to_string())
     };
     }
 
  return BaseReturnValidation { is_error: false, error_type: None, error_msg: None } ;  
 }
 
-pub fn validate_node_existance(graph: &Graph) -> Vec<BaseReturnValidation> {
+pub fn validate_node_existance_and_unused_elements(graph: &Graph) -> Vec<BaseReturnValidation> {
     let mut issues = Vec::new();
 
+    // Complexity reduced from O(nm^2) to O(nm) .
+    // Checking this at attach() makes the order of initation matter that this lib don't want
+    // Also it will increase error rate of LLM agents. and making node definations harder to maintain across modules.
+
     for element in &graph.elements {
+        if element.core().nodes.borrow().is_empty() {
+            issues.push(BaseReturnValidation {
+                is_error: true,                        // cannot be written to a netlist
+                error_type: Some(ErrorType::WiringIssue),
+                error_msg: Some(format!(
+                    "Element {} is not attached to any nodes. Attach it with attach(), or remove it.",
+                    element.name()
+                )),
+            });
+            continue; // no need of loop as no node exists...
+        }
         for node in element.core().nodes.borrow().iter() {
-            if !graph.nodes.iter().any(|n| Rc::ptr_eq(n, node)) {
-                issues.push(BaseReturnValidation {
+
+            if !graph.node_exists(&node.uid_name)
+            {
+
+                 issues.push(BaseReturnValidation {
                     is_error: true,
                     error_type: Some(ErrorType::NodalIssue),
                     error_msg: Some(format!(
@@ -40,6 +60,7 @@ pub fn validate_node_existance(graph: &Graph) -> Vec<BaseReturnValidation> {
                         element.name(), node.name
                     )),
                 });
+
             }
         }
     }
@@ -76,23 +97,7 @@ pub fn get_dangling_nodes(graph: &Graph) -> Vec<BaseReturnValidation> {
     issues
 }
 
-pub fn get_unused_elements(graph: &Graph) -> Vec<BaseReturnValidation> {
-    let mut issues = Vec::new();
 
-    for element in &graph.elements {
-        if element.core().nodes.borrow().is_empty() {
-            issues.push(BaseReturnValidation {
-                is_error: true,                        // cannot be written to a netlist
-                error_type: Some(ErrorType::WiringIssue),
-                error_msg: Some(format!(
-                    "Element {} is not attached to any nodes. Attach it with attach(), or remove it.",
-                    element.name()
-                )),
-            });
-        }
-    }
-    issues
-}
 
 
 // Group the node validations into one
@@ -101,16 +106,17 @@ pub fn validate_node_wiring(graph : &Graph) -> Vec<BaseReturnValidation> {
     let mut issues : Vec<BaseReturnValidation> = Vec::new();
 
     // 1. GND node validation
+    // The element_unused(Error) and validate_node_existance(Error) is merged
     let gnd_v  = validate_gnd_node(graph);
-    let mut get_node_exist_val = validate_node_existance(graph);
+    let mut get_node_exist_val = validate_node_existance_and_unused_elements(graph);
     let mut dg_nodes = get_dangling_nodes(graph);
-    let mut get_unused_ele = get_unused_elements(graph);
+
 
     if gnd_v.is_error { issues.push(gnd_v); }
 
     issues.append(&mut get_node_exist_val);
     issues.append(&mut dg_nodes);
-    issues.append(&mut get_unused_ele);
+
     
 
 
