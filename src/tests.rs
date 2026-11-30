@@ -542,7 +542,7 @@ fn e2e_series_circuit_matches_hand_math() {
     match out.result {
         SimOut::Op(op) => {
 
-             assert!(close(op.get_node_voltage(&"N1".to_string()).unwrap(), 3000.0));
+            assert!(close(op.get_node_voltage(&"N1".to_string()).unwrap(), 3000.0));
             assert!(close(op.get_node_voltage(&"N2".to_string()).unwrap(), 1500.0));
         }
     }
