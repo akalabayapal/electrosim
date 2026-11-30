@@ -1,4 +1,4 @@
-use crate::{graph::elements::{ElementType, Graph, Node}, validation::validation_return::{BaseReturnValidation, ErrorType}};
+use crate::{graph::elements::{DcBehavior, ElementType, Graph, Node}, validation::validation_return::{BaseReturnValidation, ErrorType}};
 use std::{collections::{HashSet, VecDeque}, rc::Rc};
 
 pub fn bfs_graph(graph: &Graph, root_node: &Rc<Node>) -> HashSet<String> {
@@ -26,12 +26,10 @@ pub fn bfs_graph(graph: &Graph, root_node: &Rc<Node>) -> HashSet<String> {
         for element in elements.iter(){
 
             // skip if capacitor . In .op mode steady state the capacitor is a open ckt so skip it
-            if element.unit == ElementType::Capacitor {
-                continue;
-            }
+            if element.dc_behavior() == DcBehavior::Open {continue;}
             
             // push the nodes connecting the element to the queue
-            for node_connected in element.nodes.borrow().iter(){
+            for node_connected in element.core().nodes.borrow().iter(){
                 if !visited.contains(&node_connected.name) {
 
                     queue.push_back(Rc::clone(node_connected));

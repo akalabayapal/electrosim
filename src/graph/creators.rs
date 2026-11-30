@@ -1,129 +1,56 @@
-// Contains basic handlers for adding elements to the graph
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use std::cell::RefCell;
-use std::collections::BTreeSet;
-use std::rc::Rc;
-
-use crate::graph::elements::{BaseElement, ElementType, Graph, Node};
-
-#[derive(Debug)]
-pub enum AttachError {
-    AlreadyAttached, // this element already has terminals
-    SameNode,        // both terminals on one node
-}
+use crate::graph::elements::*;
+use crate::graph::dc_implementation::*;
 
 impl Graph {
-    pub fn new(name: String) -> Self {
-        return Self {
-            name: name,
-            elements: Vec::new(),
-            nodes: Vec::new(),
-            gnd_node: None,
-        };
+    
+
+    pub fn next_name(&mut self, prefix: char) -> String {
+        let n = self.counters.entry(prefix).or_insert(0);
+        *n += 1;
+        format!("{}{}", prefix, n) // R1, R2, C1, N1, ... never collides
     }
 
     pub fn add_node(&mut self) -> (Rc<Node>,String) {
-        
-        let node = Rc::new(Node {
-            name: "N".to_string() + &(self.nodes.len()+1).to_string(),
-            num_elements: 0,
-            elements: RefCell::new(Vec::new()),
-        });
-
-        // Add the node to graph
+        let name = self.next_name('N');
+        let node = Rc::new(Node { name:name.clone() , elements: RefCell::new(Vec::new()) });
         self.nodes.push(Rc::clone(&node));
-        return (node,"N".to_string() + &(self.nodes.len()+1).to_string());
+        (node,name)
     }
 
-    pub fn set_gnd_node(&mut self, node: &Rc<Node>) {
-        // Sets a node to be gnd V = 0 (reference)
-        // Replaces gnd node if present before and that node becomes a normal node
-        self.gnd_node = Some(Rc::clone(node));
-    }
+    pub fn set_gnd_node(&mut self, node: &Rc<Node>) { self.gnd_node = Some(Rc::clone(node)); }
 
-    pub fn add_resistor(&mut self, value: f64) -> (Rc<BaseElement>, String) {
+    /// Generic on purpose: `&Rc<Resistor>` does not coerce to `&Rc<dyn Element>`,
+    /// but a generic parameter accepts every element type.
+    pub fn attach<E: Element + 'static>(
+        &self,
+        element: &Rc<E>,
+        nodes: Vec<&Rc<Node>>,
+    ) -> Result<(), AttachError> {
+        let dynamic: Rc<dyn Element> = element.clone();
 
-
-        let resistor = Rc::new(BaseElement {
-            value: ordered_float::OrderedFloat(value),
-            unit: ElementType::Resistor,
-            nodes: RefCell::new(Vec::new()),
-            name: "R".to_string() + &(self.elements.len()+1).to_string(),
-        });
-
-        // adding the element to graph
-        self.elements.push(Rc::clone(&resistor));
-
-        return (resistor, "R".to_string() + &(self.elements.len()+1).to_string());
-    }
-
-    pub fn add_capacitor(&mut self, value: f64) -> (Rc<BaseElement>, String) {
-
-
-        let cap = Rc::new(BaseElement {
-            value: ordered_float::OrderedFloat(value),
-            unit: ElementType::Capacitor,
-            nodes: RefCell::new(Vec::new()),
-            name: "C".to_string() + &(self.elements.len()+1).to_string(),
-        });
-
-        // adding the element to graph
-        self.elements.push(Rc::clone(&cap));
-
-        return (cap,  "C".to_string() + &(self.nodes.len()+1).to_string());
-    }
-
-    pub fn add_inductor(&mut self, value: f64) -> (Rc<BaseElement>,String) {
-        let inductor = Rc::new(BaseElement {
-            value: ordered_float::OrderedFloat(value),
-            unit: ElementType::Inductor,
-            nodes: RefCell::new(Vec::new()),
-            name: "I".to_string() + &(self.elements.len()+1).to_string(),
-        });
-
-        // adding the element to graph
-        self.elements.push(Rc::clone(&inductor));
-
-        return (inductor , "I".to_string() + &(self.elements.len()+1).to_string());
-    }
-
-    pub fn add_vsource(&mut self, value: f64) -> (Rc<BaseElement>,String) {
-        let vs = Rc::new(BaseElement {
-            value: ordered_float::OrderedFloat(value),
-            unit: ElementType::VolatageSource,
-            nodes: RefCell::new(Vec::new()),
-            name: "V".to_string() + &(self.elements.len()+1).to_string(),
-        });
-
-        // adding the element to graph
-        self.elements.push(Rc::clone(&vs));
-
-        return (vs, "V".to_string() + &(self.elements.len()+1).to_string());
-    }
-
-    pub fn attach(&self,element: &Rc<BaseElement>,nodes: Vec<&Rc<Node>>) -> Result<(), AttachError> {
-
-
-    // 1. attached before?
-    if !element.nodes.borrow().is_empty() {
-        return Err(AttachError::AlreadyAttached);
-    }
-
-
-    // 3. no node used twice
-    for i in 0..nodes.len() {
-        for j in (i + 1)..nodes.len() {
-            if Rc::ptr_eq(nodes[i], nodes[j]) {
-                return Err(AttachError::SameNode);
+        if !dynamic.core().nodes.borrow().is_empty() {
+            return Err(AttachError::AlreadyAttached);
+        }
+        let expected = dynamic.terminal_count();
+        if nodes.len() != expected {
+            return Err(AttachError::WrongTerminalCount { expected, got: nodes.len() });
+        }
+        for i in 0..nodes.len() {
+            for j in (i + 1)..nodes.len() {
+                if Rc::ptr_eq(nodes[i], nodes[j]) {
+                    return Err(AttachError::DuplicateNode);
+                }
             }
         }
+
+        // all checks passed: only now change anything
+        for node in nodes {
+            dynamic.core().nodes.borrow_mut().push(Rc::clone(node));
+            node.elements.borrow_mut().push(Rc::clone(&dynamic));
+        }
+        Ok(())
     }
 
-    // 4. only now change anything
-    for node in nodes {
-        element.nodes.borrow_mut().push(Rc::clone(node));
-        node.elements.borrow_mut().push(Rc::clone(element));
-    }
-    Ok(())
-}
 }

@@ -1,36 +1,120 @@
-// Implementation of all elements
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
-use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
-use ordered_float::OrderedFloat;
+use crate::core::spice::reader::Variable;
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum ElementType {
-    Resistor,
-    Capacitor,
-    Inductor,
-    VolatageSource
+
+// The element types
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ElementType { 
+    Resistor, 
+    Capacitor, 
+    Inductor, 
+    VoltageSource 
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// What an memory element does at DC.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DcBehavior { 
+     Conducts,
+     Open, 
+     ForcesVoltage }
+
+// ========================= This is the base element struct ===============================
+pub struct ElementCore {
+    pub name: String,
+    pub nodes: RefCell<Vec<Rc<Node>>>, // terminal order = attach order . Nodes connected to element
+}
+
+impl ElementCore {
+    pub fn new(name: String) -> Self {
+        ElementCore { name, nodes: RefCell::new(Vec::new()) }
+    }
+}
+// ========================================================================================
+
 pub struct Node {
-    pub num_elements : i16,
-    pub name : String,
-    pub elements : RefCell<Vec<Rc<BaseElement>>>,
+    pub name: String,
+    pub elements: RefCell<Vec<Rc<dyn Element>>>,
 }
 
-// An base element that can be resistor or inductor or capacitor
-#[derive(Debug, Clone, PartialEq)]
-pub struct BaseElement{
+// ---------- the trait: required methods, then provided (default) ones ----------
+
+pub trait Element {
+    // required: each element type must say these things about itself
+
+    fn core(&self) -> &ElementCore; // Base element handler , containing the name and node
+
+    fn kind(&self) -> ElementType; // Type of element
+
+    fn dc_behavior(&self) -> DcBehavior; // What is the dc behaviour (steady-state nature)
+
+    fn value(&self) -> f64; // The value of the element
+    
+    fn value_text(&self) -> String; // This prints the value as a string
+
+    fn probes(&self) -> Vec<String>; // extra vectors for the `save` line . [The ngspice do not save all auto we need to mention]
+
+    /// Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String>;
+
+    // provided: built from the required ones, like a base-class method . This is checked by the basic_element checker
+    fn terminal_count(&self) -> usize { 2 }
+
+    fn name(&self) -> &str { &self.core().name }
+
+    
+
+    /// This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
+    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    let nodes: Vec<String> = self.core().nodes.borrow().iter()
+        .map(|n| match gnd {
+            Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
+            _ => n.name.clone(),
+        })
+        .collect();
+    format!("{} {} {}", self.name(), nodes.join(" "), self.value_text())
+}
+}
+
+// ---------- helper shared by the two-terminal elements ----------
+
+
+
+
+#[derive(Debug)]
+pub enum AttachError {
+    AlreadyAttached,
+    DuplicateNode,
+    WrongTerminalCount { expected: usize, got: usize },
+}
+
+pub struct Graph {
     pub name : String,
-    pub value : OrderedFloat<f64>,
-    pub unit : ElementType,
-    pub nodes : RefCell<Vec<Rc<Node>>>
+    pub elements: Vec<Rc<dyn Element>>,
+    elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
+    pub nodes: Vec<Rc<Node>>,
+    pub gnd_node: Option<Rc<Node>>,
+    pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
 }
 
 
-pub struct Graph{
-    pub name : String,
-    pub elements :Vec<Rc<BaseElement>>,
-    pub nodes : Vec<Rc<Node>>,
-    pub gnd_node : Option<Rc<Node>>
+// Init and some other methods  to be defined from here as the elements_index can't be got from there
+impl Graph {
+    pub fn new(name : String) -> Self {
+        Graph { name : name, elements: Vec::new(), nodes: Vec::new(), gnd_node: None, counters: HashMap::new() , elements_index : HashMap::new() }
+    }
+
+    pub fn push_element(&mut self, e: Rc<dyn Element>) {
+        self.elements_index.insert(e.name().to_string(), self.elements.len());
+        self.elements.push(e);
+    }
+
+
+    pub fn element_by_name(&self, name: &str) -> Option<&Rc<dyn Element>> {
+
+        return self.elements_index.get(name).map(|&i| &self.elements[i]);
+
+    }
 }

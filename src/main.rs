@@ -6,7 +6,7 @@ mod validation;
 
 use crate::{
     core::spice::{OpResult, SimError, SimOut, SimResult, Spice, SpiceCompilationMode,}, 
-    graph::elements::{BaseElement, ElementType, Graph}, 
+    graph::elements::{ElementType, Graph}, 
     validation::validation_return::BaseReturnValidation,
 };
 
@@ -20,16 +20,16 @@ fn main() {
 
     let mut graph: Graph = Graph::new("floating nodes behind a capacitor".to_string());
 
-    let (r1, _) = graph.add_resistor(10.0);
-    let (r2,_) = graph.add_resistor(10.0);
-    let (v1,_) = graph.add_vsource(3000.0);
+    let (r1, name_r1) = graph.add_resistor(10.0);
+    let (r2,name_r2) = graph.add_resistor(10.0);
+    let (v1,name_v1) = graph.add_vsource(3000.0);
    
 
-    let (n1, _) = graph.add_node();
-    let (n2,_) = graph.add_node();
+    let (n1, name_n1) = graph.add_node();
+    let (n2,name_n2) = graph.add_node();
     
     //let (n2,_) = graph.add_node();
-    let (gnd, _) = graph.add_node();
+    let (gnd, name_gnd) = graph.add_node();
 
     graph.attach(&v1, vec![&n1, &gnd]).unwrap(); // 5 V source
     graph.attach(&r1, vec![&n1,&n2]).unwrap();
@@ -42,19 +42,30 @@ fn main() {
 
 
     // simulate
-    match spice.simulate(&graph, SpiceCompilationMode::OP, 1000 , false) {
+    match spice.simulate(&graph, SpiceCompilationMode::OP, 1000 , true) {
 
         Ok(result) => {
             println!("[+] Simulation completed successfully...");
             println!("Warnings : {}", result.warnings.len());
 
             BaseReturnValidation::print_issues(&result.warnings);
-            println!("Result retrived for : {} variables.", result.result.len());
-
             // parse raw
-            let parsed = OpResult::from_raw(result.result, &graph, "hello".to_string()).unwrap();
-            println!("N1 voltage : {}" ,parsed.get_node_voltage(&"N1".to_string()).unwrap());
-            println!("N2 voltage : {}" ,parsed.get_node_voltage(&"N2".to_string()).unwrap());
+
+            match result.result {
+                SimOut::Op(out) => {
+
+                    println!("Result retrived for : {} variables.",out.get_variable_count());
+                     println!("N1 voltage : {}" ,out.get_node_voltage(&name_n1).unwrap());
+                    println!("N2 voltage : {}" , out.get_node_voltage(&name_n2.to_string()).unwrap());
+                    println!("Current Via R1 Terminal 1: {}" , out.get_terminal_current(&name_r1, 1).unwrap());
+                    println!("Current Via R1 Terminal 2: {}" , out.get_terminal_current(&name_r1, 2).unwrap());
+
+                    println!("Current Via R2 Terminal 1: {}" , out.get_terminal_current(&name_r2, 1).unwrap());
+                    println!("Current Via R2 Terminal 2: {}" , out.get_terminal_current(&name_r2, 2).unwrap());
+                }
+            }
+            
+           
             
         }
 

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ordered_float::OrderedFloat;
 
-use crate::graph::elements::{BaseElement, ElementType, Graph, Node};
+use crate::graph::elements::{ElementType, Graph, Node};
 use  crate::validation::validation_return::{BaseReturnValidation, ErrorType};
 
 pub fn validate_gnd_node(graph : &Graph) -> BaseReturnValidation {
@@ -30,14 +30,14 @@ pub fn validate_node_existance(graph: &Graph) -> Vec<BaseReturnValidation> {
     let mut issues = Vec::new();
 
     for element in &graph.elements {
-        for node in element.nodes.borrow().iter() {
+        for node in element.core().nodes.borrow().iter() {
             if !graph.nodes.iter().any(|n| Rc::ptr_eq(n, node)) {
                 issues.push(BaseReturnValidation {
                     is_error: true,
                     error_type: Some(ErrorType::NodalIssue),
                     error_msg: Some(format!(
                         "Element {} is attached to node {}, which does not belong to this graph.",
-                        element.name, node.name
+                        element.name(), node.name
                     )),
                 });
             }
@@ -80,13 +80,13 @@ pub fn get_unused_elements(graph: &Graph) -> Vec<BaseReturnValidation> {
     let mut issues = Vec::new();
 
     for element in &graph.elements {
-        if element.nodes.borrow().is_empty() {
+        if element.core().nodes.borrow().is_empty() {
             issues.push(BaseReturnValidation {
                 is_error: true,                        // cannot be written to a netlist
                 error_type: Some(ErrorType::WiringIssue),
                 error_msg: Some(format!(
                     "Element {} is not attached to any nodes. Attach it with attach(), or remove it.",
-                    element.name
+                    element.name()
                 )),
             });
         }

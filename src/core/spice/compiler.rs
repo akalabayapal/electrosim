@@ -18,32 +18,16 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
 
     // 1. now push the elements one by one into the netlist
     for ele in graph.elements.iter() {
-    
-        let mut node = "".to_string();
-
-        for n in ele.nodes.borrow().iter(){
-
-            if Rc::ptr_eq(n, &(graph.gnd_node.as_ref().unwrap())) {
-                node.push_str("0");
-            }
-            else {
-                node.push_str(&n.name);
-            }
-            
-            node.push(' ');
-        }
-
-        if ele.unit == ElementType::Capacitor || ele.unit == ElementType::Resistor {
-
         // push to the save all line also
-        save_all_line.push_str(&format!("@{}[i]", ele.name));
-        save_all_line.push(' ');
-         
-        }
-
-        file_buffer.push_str(&String::from(format!("{} {} {}",ele.name,node,ele.value)));
+        file_buffer.push_str(&&ele.netlist_line(graph.gnd_node.as_ref()));
         file_buffer.push('\n');
+
+        // also the save lists
+        save_all_line.push_str(&ele.probes().join(" "));
+        save_all_line.push(' ');
     }
+
+    
 
 
     // placeholder \n

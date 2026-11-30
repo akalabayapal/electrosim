@@ -21,6 +21,12 @@ fn msg(issues: &[BaseReturnValidation]) -> String {
     issues.iter().filter_map(|i| i.error_msg.clone()).collect::<Vec<_>>().join(" | ")
 }
 
+/// add_* returns the concrete type (Rc<Resistor>, ...), but validate_basic_ele takes
+/// &Rc<dyn Element>. A reference does not coerce, so convert the Rc first.
+fn dynamic<E: Element + 'static>(e: &Rc<E>) -> Rc<dyn Element> {
+    e.clone()
+}
+
 /// V1(n1->gnd)=3000, R1(n1->n2)=10, R2(n2->gnd)=10, ground set.
 /// Two IDENTICAL resistors on purpose: this circuit caught a real naming bug.
 fn series() -> (Graph, Rc<Node>, Rc<Node>, Rc<Node>) {
@@ -71,7 +77,7 @@ fn identical_resistors_are_both_kept() {
     let (r1, _) = g.add_resistor(10.0);
     let (r2, _) = g.add_resistor(10.0);
     assert_eq!(g.elements.len(), 2);
-    assert_ne!(r1.name, r2.name);
+    assert_ne!(r1.name(), r2.name());
     assert!(!Rc::ptr_eq(&r1, &r2));
 }
 
@@ -82,7 +88,7 @@ fn element_names_are_unique_across_types() {
     let (b, _) = g.add_capacitor(1e-6);
     let (c, _) = g.add_inductor(1e-3);
     let (d, _) = g.add_vsource(5.0);
-    let names = [a.name.clone(), b.name.clone(), c.name.clone(), d.name.clone()];
+    let names = [a.name().to_string(), b.name().to_string(), c.name().to_string(), d.name().to_string()];
     for i in 0..names.len() {
         for j in (i + 1)..names.len() {
             assert_ne!(names[i], names[j]);
@@ -110,9 +116,7 @@ fn attach_wrong_terminal_count_is_rejected() {
     let mut g = Graph::new("t".to_string());
     let (r, _) = g.add_resistor(10.0);
     let (n1, _) = g.add_node();
-    
-    // simulation will fail
-    assert!(errors(&validate_basic_ele(&r)) > 0)
+    assert!(g.attach(&r, vec![&n1]).is_err());
 }
 
 #[test]
@@ -122,9 +126,7 @@ fn attach_three_terminals_to_resistor_is_rejected() {
     let (a, _) = g.add_node();
     let (b, _) = g.add_node();
     let (c, _) = g.add_node();
-    
-    // simulation will fail
-    assert!(errors(&validate_basic_ele(&r)) > 0)
+    assert!(g.attach(&r, vec![&a, &b, &c]).is_err());
 }
 
 #[test]
@@ -132,9 +134,7 @@ fn attach_same_node_twice_is_rejected() {
     let mut g = Graph::new("t".to_string());
     let (r, _) = g.add_resistor(10.0);
     let (n1, _) = g.add_node();
-    
-    // simulation will fail
-    assert!(errors(&validate_basic_ele(&r)) > 0)
+    assert!(g.attach(&r, vec![&n1, &n1]).is_err());
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn failed_attach_changes_nothing() {
     let (r, _) = g.add_resistor(10.0);
     let (n1, _) = g.add_node();
     let _ = g.attach(&r, vec![&n1, &n1]);
-    assert!(r.nodes.borrow().is_empty());
+    assert!(r.core().nodes.borrow().is_empty());
     assert!(n1.elements.borrow().is_empty());
 }
 
@@ -165,8 +165,8 @@ fn attach_keeps_terminal_order() {
     let (gnd, _) = g.add_node();
     g.attach(&v, vec![&n1, &gnd]).unwrap();
     // compare names only; never print a Node with {:?} (it points back at its elements)
-    assert_eq!(v.nodes.borrow()[0].name, n1.name);
-    assert_eq!(v.nodes.borrow()[1].name, gnd.name);
+    assert_eq!(v.core().nodes.borrow()[0].name, n1.name);
+    assert_eq!(v.core().nodes.borrow()[1].name, gnd.name);
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn ground_set_is_ok() {
 fn valid_series_elements_have_no_issues() {
     let (g, _, _, _) = series();
     for e in g.elements.iter() {
-        if e.unit == ElementType::Resistor {
+        if e.kind() == ElementType::Resistor {
             assert!(validate_basic_ele(e).is_empty(), "{}", msg(&validate_basic_ele(e)));
         }
     }
@@ -214,7 +214,7 @@ fn zero_resistance_is_an_error() {
     let (a, _) = g.add_node();
     let (b, _) = g.add_node();
     g.attach(&r, vec![&a, &b]).unwrap();
-    assert!(errors(&validate_basic_ele(&r)) >= 1);
+    assert!(errors(&validate_basic_ele(&dynamic(&r))) >= 1);
 }
 
 #[test]
@@ -224,7 +224,7 @@ fn negative_value_is_an_error() {
     let (a, _) = g.add_node();
     let (b, _) = g.add_node();
     g.attach(&r, vec![&a, &b]).unwrap();
-    assert!(errors(&validate_basic_ele(&r)) >= 1);
+    assert!(errors(&validate_basic_ele(&dynamic(&r))) >= 1);
 }
 
 #[test]
@@ -234,14 +234,14 @@ fn nan_value_is_an_error() {
     let (a, _) = g.add_node();
     let (b, _) = g.add_node();
     g.attach(&r, vec![&a, &b]).unwrap();
-    assert!(errors(&validate_basic_ele(&r)) >= 1);
+    assert!(errors(&validate_basic_ele(&dynamic(&r))) >= 1);
 }
 
 #[test]
 fn unattached_element_is_an_error() {
     let mut g = Graph::new("t".to_string());
     let (r, _) = g.add_resistor(10.0);
-    assert!(errors(&validate_basic_ele(&r)) >= 1);
+    assert!(errors(&validate_basic_ele(&dynamic(&r))) >= 1);
     assert_eq!(get_unused_elements(&g).len(), 1);
 }
 
@@ -539,9 +539,14 @@ fn e2e_series_circuit_matches_hand_math() {
     let out = spice.simulate(&g, SpiceCompilationMode::OP, 5000, false).unwrap();
     assert!(out.warnings.is_empty());
 
-    let op = OpResult::from_raw(out.result, &g, "e2e".to_string()).unwrap();
-    assert!(close(op.get_node_voltage(&"N1".to_string()).unwrap(), 3000.0));
-    assert!(close(op.get_node_voltage(&"N2".to_string()).unwrap(), 1500.0));
+    match out.result {
+        SimOut::Op(op) => {
+
+             assert!(close(op.get_node_voltage(&"N1".to_string()).unwrap(), 3000.0));
+            assert!(close(op.get_node_voltage(&"N2".to_string()).unwrap(), 1500.0));
+        }
+    }
+   
 }
 
 #[test]
@@ -581,8 +586,8 @@ fn elements_keep_insertion_order() {
     let (a, _) = g.add_resistor(30.0);
     let (b, _) = g.add_resistor(10.0);
     let (c, _) = g.add_resistor(20.0);
-    let names: Vec<_> = g.elements.iter().map(|e| e.name.clone()).collect();
-    assert_eq!(names, vec![a.name.clone(), b.name.clone(), c.name.clone()]);
+    let names: Vec<String> = g.elements.iter().map(|e| e.name().to_string()).collect();
+    assert_eq!(names, vec![a.name().to_string(), b.name().to_string(), c.name().to_string()]);
 }
 
 #[test]

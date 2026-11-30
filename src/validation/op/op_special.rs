@@ -10,7 +10,7 @@ fn kind_name(t: &ElementType) -> &'static str {
         ElementType::Resistor => "resistor",
         ElementType::Capacitor => "capacitor",
         ElementType::Inductor => "inductor",
-        ElementType::VolatageSource => "voltage source",
+        ElementType::VoltageSource => "voltage source",
     }
 }
 
@@ -45,13 +45,13 @@ pub fn validate_node_gnd_connection(graph: &Graph) -> Vec<BaseReturnValidation> 
 
         let attached: Vec<String> = elements
             .iter()
-            .map(|e| format!("{} ({})", e.name, kind_name(&e.unit)))
+            .map(|e| format!("{} ({})", e.name(), kind_name(&e.kind())))
             .collect();
 
         let caps: Vec<String> = elements
             .iter()
-            .filter(|e| e.unit == ElementType::Capacitor)
-            .map(|e| e.name.clone())
+            .filter(|e| e.kind() == ElementType::Capacitor)
+            .map(|e| e.name().to_string())
             .collect();
 
         let mut msg = format!(
@@ -96,11 +96,11 @@ pub fn validate_lv_loop_connection(graph: &Graph) -> Vec<BaseReturnValidation> {
 
     for ele in graph.elements.iter() {
         // only forcers take part: inductor (0 V at DC) and voltage source
-        if !matches!(ele.unit, ElementType::Inductor | ElementType::VolatageSource) {
+        if !matches!(ele.kind(), ElementType::Inductor | ElementType::VoltageSource) {
             continue;
         }
 
-        let nodes = ele.nodes.borrow();
+        let nodes = ele.core().nodes.borrow();
 
         // never panic on bad input: unattached elements are reported by another check
         if nodes.len() != 2 {
@@ -116,7 +116,7 @@ pub fn validate_lv_loop_connection(graph: &Graph) -> Vec<BaseReturnValidation> {
 
             // already in the same group: this element closes a loop
             Ok(false) => {
-                let kind = if ele.unit == ElementType::Inductor {
+                let kind = if ele.kind() == ElementType::Inductor {
                     "inductor"
                 } else {
                     "voltage source"
@@ -129,7 +129,7 @@ pub fn validate_lv_loop_connection(graph: &Graph) -> Vec<BaseReturnValidation> {
                          between nodes {} and {}. At DC an inductor acts as a 0 V source, \
                          so this loop is contradictory or has undetermined current. \
                          Put a resistor in series in the loop.",
-                        ele.name, kind, node_1_name, node_2_name
+                        ele.name(), kind, node_1_name, node_2_name
                     )),
                 });
             }
