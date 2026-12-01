@@ -1,12 +1,13 @@
 #![allow(unused)]
 pub mod core;
 mod graph;
+#[cfg(test)]
+mod tests;
 mod validation;
-#[cfg(test)] mod tests;
 
 use crate::{
-    core::spice::{OpResult, SimError, SimOut, SimResult, Spice, SpiceCompilationMode,}, 
-    graph::elements::{ElementType, Graph}, 
+    core::spice::{self, OpResult, SimError, SimOut, SimResult, Spice, SpiceCompilationMode},
+    graph::elements::{ElementType, Graph},
     validation::validation_return::BaseReturnValidation,
 };
 
@@ -14,70 +15,70 @@ use crate::validation::component_validation;
 
 
 
+// ==================================================
+// MAIN
+// ==================================================
+
 fn main() {
 
 
+    let mut gh = Graph::new("Current source with 2 resistors in parallel".to_string());
 
-    let mut graph: Graph = Graph::new("floating nodes behind a capacitor".to_string());
+    // nodes
+    let (gnd,gnd_name) = gh.add_node();
+    let (n1,n1_name) = gh.add_node();
+    let (n2,n2_name) = gh.add_node();
 
-    let (r1, name_r1) = graph.add_resistor(10.0);
-    let (r2,name_r2) = graph.add_resistor(10.0);
-    let (v1,name_v1) = graph.add_vsource(3000.0);
-   
+    // setup the current source
+    let (c1,c1_name) = gh.add_csource(10.0);
+    let (c2,c2_name) = gh.add_csource(5.0);
 
-    let (n1, name_n1) = graph.add_node();
-    let (n2,name_n2) = graph.add_node();
-    
-    //let (n2,_) = graph.add_node();
-    let (gnd, name_gnd) = graph.add_node();
+    // resistances
+    let (r1, r1_name) = gh.add_resistor(20.0);
+    let (r2,r2_name) = gh.add_resistor(40.0);
 
-    graph.attach(&v1, vec![&n1, &gnd]).unwrap(); // 5 V source
-    graph.attach(&r1, vec![&n1,&n2]).unwrap();
-    graph.attach(&r2, vec![&n2,&gnd]).unwrap();
+    // attachments
+    gh.attach(&c1, vec![&gnd,&n2]);
+    gh.attach(&r1, vec![&n1,&gnd]);
+    gh.attach(&r2, vec![&n1,&gnd]);
+    gh.attach(&c2, vec![&n2,&n1]);
+
+    gh.set_gnd_node(&gnd);
+
+    let sp = Spice::new(&"Spice64/bin/ngspice_con.exe".to_string(), &"temp".to_string());
+
+    match sp.simulate(&gh, SpiceCompilationMode::OP, 2000, true) {
+
+        Ok(resp) => {
+
+            match resp.result {
+                SimOut::Op(val) => {
+
+                    // print the values
+
+                    // volatage at node N1
+                    println!("Voltage at N1: {}" , val.get_node_voltage(&n1_name).unwrap());
+
+                    // current in main branch and other branches
+                    println!("Current in main branch , via R1 and R2 are : {} , {} , {}",
+                    val.get_terminal_current(&c1_name, 1).unwrap(),
+                    val.get_terminal_current(&r1_name, 1).unwrap(),
+                    val.get_terminal_current(&r2_name, 1).unwrap()
+                );
 
 
-    graph.set_gnd_node(&gnd);
-
-    let spice = Spice::new(&"Spice64/bin/ngspice_con.exe".to_string(), &"temp".to_string());
-
-
-    // simulate
-    match spice.simulate(&graph, SpiceCompilationMode::OP, 1000 , true) {
-
-        Ok(result) => {
-            println!("[+] Simulation completed successfully...");
-            println!("Warnings : {}", result.warnings.len());
-
-            BaseReturnValidation::print_issues(&result.warnings);
-            // parse raw
-
-            match result.result {
-                SimOut::Op(out) => {
-
-                    println!("Result retrived for : {} variables.",out.get_variable_count());
-                     println!("N1 voltage : {}" ,out.get_node_voltage(&name_n1).unwrap());
-                    println!("N2 voltage : {}" , out.get_node_voltage(&name_n2.to_string()).unwrap());
-                    println!("Current Via R1 Terminal 1: {}" , out.get_terminal_current(&name_r1, 1).unwrap());
-                    println!("Current Via R1 Terminal 2: {}" , out.get_terminal_current(&name_r1, 2).unwrap());
-
-                    println!("Current Via R2 Terminal 1: {}" , out.get_terminal_current(&name_r2, 1).unwrap());
-                    println!("Current Via R2 Terminal 2: {}" , out.get_terminal_current(&name_r2, 2).unwrap());
                 }
             }
-            
-           
-            
+
         }
 
-        Err(r) => { println!("{}",r); }
+        Err(f) => {
 
+            // Print the error
+            println!("{}",f);
+        }
     }
 
-    
-        
-    }
 
-
-
-
+}
 

@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::graph;
 // TODO: adjust these paths to your crate layout
 use crate::graph::elements::*;
 use crate::validation::component_validation::*;
@@ -11,10 +12,18 @@ use crate::validation::validation_return::*;
 use crate::core::spice::*;
 use crate::core::spice::reader::*;
 
+
+
 // ================= helpers =================
 
 fn errors(issues: &[BaseReturnValidation]) -> usize {
     issues.iter().filter(|i| i.is_error).count()
+}
+
+
+// DUMMY
+fn run_test(graph : &Graph) {
+
 }
 
 fn msg(issues: &[BaseReturnValidation]) -> String {
@@ -600,4 +609,193 @@ fn identical_resistors_on_one_node_are_both_counted() {
     g.attach(&r1, vec![&a, &b]).unwrap();
     g.attach(&r2, vec![&a, &b]).unwrap();
     assert_eq!(a.elements.borrow().len(), 2);   // would be 1 if node.elements were still a set
+}
+
+
+// ==================================================
+// TEST 1: VOLTAGE SOURCE + INDUCTOR LOOP
+// ==================================================
+
+fn test_inductor_source_loop() {
+    println!("\n========== TEST 1: INDUCTOR SOURCE LOOP ==========");
+
+    let mut graph = Graph::new("inductor_source_loop".to_string());
+
+    let (v1, _) = graph.add_vsource(12.0);
+    let (l1, _) = graph.add_inductor(100e-3);
+    let (r1, _) = graph.add_resistor(100.0);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+    let (n2, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &gnd]).unwrap();
+
+    // Ideal inductor creates a zero-volt DC connection.
+    graph.attach(&l1, vec![&n1, &n2]).unwrap();
+
+    graph.attach(&r1, vec![&n2, &gnd]).unwrap();
+
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
+}
+
+
+// ==================================================
+// TEST 2: EXTREME RESISTANCE RATIO
+// ==================================================
+
+fn test_ill_conditioned_network() {
+    println!("\n========== TEST 2: EXTREME RESISTANCE ==========");
+
+    let mut graph = Graph::new("extreme_resistance".to_string());
+
+    let (v1, _) = graph.add_vsource(12.0);
+
+    let (r1, _) = graph.add_resistor(1e-12);
+    let (r2, _) = graph.add_resistor(1e12);
+    let (r3, _) = graph.add_resistor(1e-6);
+    let (r4, _) = graph.add_resistor(1e9);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+    let (n2, _) = graph.add_node();
+    let (n3, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &gnd]).unwrap();
+
+    graph.attach(&r1, vec![&n1, &n2]).unwrap();
+    graph.attach(&r2, vec![&n2, &gnd]).unwrap();
+
+    graph.attach(&r3, vec![&n2, &n3]).unwrap();
+    graph.attach(&r4, vec![&n3, &gnd]).unwrap();
+
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
+}
+
+
+// ==================================================
+// TEST 3: FLOATING COMMON-MODE NETWORK
+// ==================================================
+
+fn test_floating_common_mode() {
+    println!("\n========== TEST 3: FLOATING COMMON MODE ==========");
+
+    let mut graph = Graph::new("floating_common_mode".to_string());
+
+    let (v1, _) = graph.add_vsource(5.0);
+    let (r1, _) = graph.add_resistor(1000.0);
+    let (r2, _) = graph.add_resistor(2000.0);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+    let (n2, _) = graph.add_node();
+    let (n3, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &n2]).unwrap();
+    graph.attach(&r1, vec![&n2, &n3]).unwrap();
+    graph.attach(&r2, vec![&n3, &n1]).unwrap();
+
+    // Ground exists, but this entire network is disconnected from it.
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
+}
+
+
+// ==================================================
+// TEST 4: SHORTED VOLTAGE SOURCE
+// ==================================================
+
+fn test_shorted_voltage_source() {
+    println!("\n========== TEST 4: SHORTED SOURCE ==========");
+
+    let mut graph = Graph::new("shorted_source".to_string());
+
+    let (v1, _) = graph.add_vsource(12.0);
+    let (r1, _) = graph.add_resistor(100.0);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &gnd]).unwrap();
+    graph.attach(&r1, vec![&n1, &gnd]).unwrap();
+
+    // The source and resistor are parallel, not a short.
+    // This is a valid circuit. It is a control case.
+
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
+}
+
+
+// ==================================================
+// TEST 5: DC VALID, AC CAPACITIVE BRANCH
+// ==================================================
+
+fn test_dc_valid_ac_branch() {
+    println!("\n========== TEST 5: DC/AC BRANCH ==========");
+
+    let mut graph = Graph::new("dc_valid_ac_branch".to_string());
+
+    let (v1, _) = graph.add_vsource(12.0);
+    let (r1, _) = graph.add_resistor(1000.0);
+    let (r2, _) = graph.add_resistor(1000.0);
+
+    let (c1, _) = graph.add_capacitor(100e-6);
+    let (c2, _) = graph.add_capacitor(220e-6);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+    let (n2, _) = graph.add_node();
+    let (n3, _) = graph.add_node();
+    let (n4, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &gnd]).unwrap();
+
+    graph.attach(&r1, vec![&n1, &n2]).unwrap();
+    graph.attach(&r2, vec![&n2, &gnd]).unwrap();
+
+    // Capacitive branch is connected to the DC network.
+    graph.attach(&c1, vec![&n2, &n3]).unwrap();
+    graph.attach(&c2, vec![&n3, &n4]).unwrap();
+
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
+}
+
+
+// ==================================================
+// TEST 6: MULTIPLE VOLTAGE SOURCE LOOPS
+// ==================================================
+
+fn test_multiple_source_loops() {
+    println!("\n========== TEST 6: MULTIPLE SOURCE LOOPS ==========");
+
+    let mut graph = Graph::new("multiple_source_loops".to_string());
+
+    let (v1, _) = graph.add_vsource(12.0);
+    let (v2, _) = graph.add_vsource(5.0);
+    let (v3, _) = graph.add_vsource(3.0);
+
+    let (r1, _) = graph.add_resistor(100.0);
+
+    let (gnd, _) = graph.add_node();
+    let (n1, _) = graph.add_node();
+    let (n2, _) = graph.add_node();
+
+    graph.attach(&v1, vec![&n1, &gnd]).unwrap();
+    graph.attach(&v2, vec![&n1, &gnd]).unwrap();
+    graph.attach(&v3, vec![&n1, &gnd]).unwrap();
+
+    graph.attach(&r1, vec![&n2, &gnd]).unwrap();
+
+    graph.set_gnd_node(&gnd);
+
+    run_test(&graph);
 }

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use uuid::Uuid;
@@ -11,7 +11,8 @@ pub enum ElementType {
     Resistor, 
     Capacitor, 
     Inductor, 
-    VoltageSource 
+    VoltageSource,
+    CurrentSource
 }
 
 /// What an memory element does at DC.
@@ -19,7 +20,9 @@ pub enum ElementType {
 pub enum DcBehavior { 
      Conducts,
      Open, 
-     ForcesVoltage }
+     ForcesVoltage,
+     ForcesCurrent
+     }
 
 // ========================= This is the base element struct ===============================
 pub struct ElementCore {
@@ -48,13 +51,14 @@ pub enum ValueType {
 }
 
 // ---------- the trait: required methods, then provided (default) ones ----------
-
 pub trait Element {
     // required: each element type must say these things about itself
 
     fn core(&self) -> &ElementCore; // Base element handler , containing the name and node
 
     fn kind(&self) -> ElementType; // Type of element
+
+    fn kind_name(&self) -> &'static str; // kind name that can be used for printing
 
     fn dc_behavior(&self) -> DcBehavior; // What is the dc behaviour (steady-state nature)
 
@@ -69,14 +73,16 @@ pub trait Element {
     // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String>;
 
+    // this determines if raw data is needed for the current calculation . For example current source do not need it.
+    fn current_dependent_on_raw(&self) -> bool;
+
     // provided: built from the required ones, like a base-class method . This is checked by the basic_element checker
     fn terminal_count(&self) -> usize { 2 }
 
     fn name(&self) -> &str { &self.core().name }
 
     
-
-    /// This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
+    // This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
     fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
     let nodes: Vec<String> = self.core().nodes.borrow().iter()
         .map(|n| match gnd {
@@ -87,10 +93,6 @@ pub trait Element {
     format!("{} {} {}", self.name(), nodes.join(" "), self.value_text())
 }
 }
-
-// ---------- helper shared by the two-terminal elements ----------
-
-
 
 
 #[derive(Debug)]
@@ -105,6 +107,7 @@ pub struct Graph {
     pub elements: Vec<Rc<dyn Element>>,
     elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
     node_names : HashSet<String>, // For O(1) look-ups for the node elements
+    current_holding_ele :HashSet<String>, // Contains name of elements that has there own current
     pub nodes: Vec<Rc<Node>>,
     pub gnd_node: Option<Rc<Node>>,
     pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
@@ -120,18 +123,29 @@ impl Graph {
             nodes: Vec::new(), 
             gnd_node: None, counters: HashMap::new() , 
             elements_index : HashMap::new() ,
-            node_names : HashSet::new() 
+            node_names : HashSet::new() ,
+            current_holding_ele : HashSet::new()
          }
     }
 
     pub fn push_element(&mut self, e: Rc<dyn Element>) {
         self.elements_index.insert(e.name().to_string(), self.elements.len());
+
+        if !e.current_dependent_on_raw(){
+            self.current_holding_ele.insert(e.name().to_string()); // push it to here
+        }
+
         self.elements.push(e);
+
     }
 
 
     pub fn element_by_name(&self, name: &str) -> Option<&Rc<dyn Element>> {
         return self.elements_index.get(name).map(|&i| &self.elements[i]);
+    }
+
+    pub fn elements_current_no_raw(&self) -> &HashSet<String> {
+        return &self.current_holding_ele;
     }
 
     pub fn push_node(&mut self , e : Rc<Node>) {

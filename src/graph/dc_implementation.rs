@@ -16,6 +16,8 @@ fn two_terminal(raw: &HashMap<String, Variable>, key: &str) -> Result<Vec<f64>, 
 pub struct Resistor { pub core: ElementCore, pub value: f64 }
 pub struct Capacitor { pub core: ElementCore, pub value: f64 }
 pub struct Inductor { pub core: ElementCore, pub value: f64 }
+pub struct VoltageSource { pub core: ElementCore, pub value: f64 }
+pub struct CurrentSource { pub core: ElementCore, pub value: f64 }
 // =======================================================================
 
 
@@ -27,6 +29,10 @@ impl Element for Resistor {
 
     fn kind(&self) -> ElementType { ElementType::Resistor }
 
+    fn kind_name(&self) -> &'static str {
+        return "Resistor";
+    }
+
     fn value(&self) -> f64 {self.value}
 
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::Conducts }
@@ -36,8 +42,12 @@ impl Element for Resistor {
     fn allow_value(&self) -> (bool,bool,ValueType) {
         return (false,false,ValueType::Real);
     }
+    
+    fn current_dependent_on_raw(&self) -> bool {
+        true
+    }
 
-    fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name.to_lowercase())] }
+    fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
         two_terminal(raw, key)
@@ -47,66 +57,89 @@ impl Element for Resistor {
 
 }
 
-
-
 impl Element for Capacitor {
     fn core(&self) -> &ElementCore { &self.core }
-
     fn kind(&self) -> ElementType { ElementType::Capacitor }
-
+    fn kind_name(&self) -> &'static str {
+        "Capacitor"
+    }
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::Open } 
 
     fn value(&self) -> f64 {self.value}
-
     fn value_text(&self) -> String { self.value.to_string() }
-
     fn allow_value(&self) -> (bool,bool,ValueType) {
         return (false,false,ValueType::Real);
     }
+    fn current_dependent_on_raw(&self) -> bool {
+        true
+    }
 
-
-    fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name.to_lowercase())] }
-
+    fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
         two_terminal(raw, key)
     }
 
 }
 
-
-
 impl Element for Inductor {
 
     fn core(&self) -> &ElementCore { &self.core }
-
     fn kind(&self) -> ElementType { ElementType::Inductor }
-
+    fn kind_name(&self) -> &'static str {
+        "Inductor"
+    }
     fn value(&self) -> f64 {self.value}
-
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
- 
     fn value_text(&self) -> String { self.value.to_string() }
 
     fn allow_value(&self) -> (bool,bool,ValueType) {
         return (false,false,ValueType::Real);
     }
+
+    fn current_dependent_on_raw(&self) -> bool {
+        true
+    }
     
 
-    fn probes(&self) -> Vec<String> { vec![] }
-
+    fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
         two_terminal(raw, key)
     }
 
 }
 
-pub struct VoltageSource { pub core: ElementCore, pub value: f64 }
+impl Element for CurrentSource {
+
+    fn core(&self) -> &ElementCore { &self.core }
+    fn kind(&self) -> ElementType { ElementType::CurrentSource }
+    fn kind_name(&self) -> &'static str {
+        "Current Source"
+    }
+    fn value(&self) -> f64 {self.value}
+    fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesCurrent }
+    fn value_text(&self) -> String { self.value.to_string() }
+    fn allow_value(&self) -> (bool,bool,ValueType) {
+        return (true,false,ValueType::Real);
+    }
+    fn current_dependent_on_raw(&self) -> bool {
+        false
+    }
+    fn probes(&self) -> Vec<String> {vec![]}
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+        return Ok(vec![self.value , -self.value]);
+    }
+
+}
+
 
 impl Element for VoltageSource {
 
     fn core(&self) -> &ElementCore { &self.core }
 
     fn kind(&self) -> ElementType { ElementType::VoltageSource }
+    fn kind_name(&self) -> &'static str {
+        "Voltage Source"
+    }
 
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
 
@@ -114,6 +147,9 @@ impl Element for VoltageSource {
 
     fn allow_value(&self) -> (bool,bool,ValueType) {
         return (true,false,ValueType::Real);
+    }
+    fn current_dependent_on_raw(&self) -> bool {
+        true
     }
 
     fn value(&self) -> f64 {self.value}
@@ -126,7 +162,6 @@ impl Element for VoltageSource {
 }
 
 // implement attachements of elements separately
-
 impl Graph {
 
     // Returns the concrete type, but stores it as `dyn Element`.
@@ -142,14 +177,24 @@ impl Graph {
         let name =  self.next_name('C');
         let c = Rc::new(Capacitor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(c.clone());
+
+        println!("PRobe : {:?} Value : {}" , c.probes() ,c.value);
         
         (c,name)
     }
 
     pub fn add_inductor(&mut self, value: f64) -> (Rc<Inductor>,String) {
-        let name =  self.next_name('C');
+        let name =  self.next_name('L');
         let i = Rc::new(Inductor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(i.clone());
+        (i,name)
+    }
+
+    pub fn add_csource(&mut self, value: f64) -> (Rc<CurrentSource>,String) {
+        let name = self.next_name('I');
+        let i = Rc::new(CurrentSource { core: ElementCore::new(name.clone()), value:value });
+        self.push_element(i.clone());
+
         (i,name)
     }
 

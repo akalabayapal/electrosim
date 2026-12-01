@@ -1,5 +1,5 @@
 use core::{error, fmt, time};
-use std::{collections::HashMap, fs, hash::Hash, path::Path, time::Duration};
+use std::{cell::RefCell, collections::HashMap, fs, hash::Hash, path::Path, rc::Rc, time::Duration};
 use crate::{core::spice::{compiler::compile_spice_op, executor::execute_spice_netlist, reader::{Variable, VariableType, fetch_real}}, graph::{self, elements::Graph}, validation::{self, node_validation, op::run_validation_op, validation_return::{BaseReturnValidation, ErrorType::{self, Warning}}}};
 
 pub mod compiler;
@@ -180,6 +180,20 @@ impl OpResult {
             }
         }
 
+        // push the terminal currents for elements do not depndent on the raw current
+        for ele_name in graph.elements_current_no_raw().iter(){
+            let element = graph.element_by_name(ele_name).unwrap();
+            
+            match element.terminal_currents(&raw,ele_name) {
+
+                           Ok(curr_vec) => { terminal_curr.insert(ele_name.to_string(),curr_vec ); }
+
+                           Err(err) => { return Err(SimError::OpParseError(format!("Can not extract terminal currents 
+                           around element name : {} due to error: {}",ele_name,err)));}
+                        }
+
+        }
+
         return Ok(
             OpResult { node_voltages: nv, 
                 terminal_currents: terminal_curr,
@@ -204,6 +218,8 @@ impl OpResult {
             return Err(QueryError::FetchIndexOutOfRangeError("The index must be greater than equal to 1".to_string()));
         }
 
+        
+
         // check if the element at all exists
         if self.terminal_currents.contains_key(element_name) {
 
@@ -219,6 +235,10 @@ impl OpResult {
             }
 
         }
+
+        
+
+
         
 
         return Err(QueryError::ElementNotFoundError(format!("The given element : {} is not found in result dataframe.",element_name)))

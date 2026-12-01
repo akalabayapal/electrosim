@@ -25,8 +25,8 @@ pub fn bfs_graph(graph: &Graph, root_node: &Rc<Node>) -> HashSet<String> {
         // push the other nodes of the element to the queue and also 
         for element in elements.iter(){
 
-            // skip if capacitor . In .op mode steady state the capacitor is a open ckt so skip it
-            if element.dc_behavior() == DcBehavior::Open {continue;}
+            // skip if capacitor or a current source . In .op mode steady state the capacitor is a open ckt so skip it
+            if element.dc_behavior() == DcBehavior::Open || element.dc_behavior() == DcBehavior::ForcesCurrent {continue;}
             
             // push the nodes connecting the element to the queue
             for node_connected in element.core().nodes.borrow().iter(){
