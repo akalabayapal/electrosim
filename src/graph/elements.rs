@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use uuid::Uuid;
 use crate::core::spice::reader::Variable;
+use crate::validation::validation_return::BaseReturnValidation;
 
 
 // The element types
@@ -12,7 +13,8 @@ pub enum ElementType {
     Capacitor, 
     Inductor, 
     VoltageSource,
-    CurrentSource
+    CurrentSource,
+
 }
 
 /// What an memory element does at DC.
@@ -81,6 +83,10 @@ pub trait Element {
 
     fn name(&self) -> &str { &self.core().name }
 
+    fn validation_extra(&self,graph : &Graph) -> Vec<BaseReturnValidation> {
+        return vec![];
+    }
+
     
     // This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
     fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
@@ -92,6 +98,7 @@ pub trait Element {
         .collect();
     format!("{} {} {}", self.name(), nodes.join(" "), self.value_text())
 }
+
 }
 
 

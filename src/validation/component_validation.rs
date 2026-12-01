@@ -75,6 +75,7 @@ pub fn validate_all_elements(graph : &Graph) -> Vec<BaseReturnValidation> {
 
     for ele in graph.elements.iter(){
         issue.append(&mut validate_basic_ele(ele));
+        issue.extend(ele.validation_extra(graph));
     }
 
 

@@ -8,9 +8,6 @@ use crate::validation::helper::{bfs::bfs_graph , union_find::Union};
 use std::{collections::{HashMap, HashSet, VecDeque}, rc::Rc};
 
 // === Following functions groups the islands into one proper message making error more corherent
-// This runs bfs for each unknown node which is very expensive then groups them
-// We will only run this if number of nodes in less than certain value
-// Because for larger networks this will make the simulation slow
 
 
 fn islands(unreached: &[Rc<Node>]) -> Vec<Vec<Rc<Node>>> {
@@ -51,13 +48,22 @@ fn islands(unreached: &[Rc<Node>]) -> Vec<Vec<Rc<Node>>> {
 }
 
 
+// Describer function gives out the actual error message...
+
 fn describe_island(island: &[Rc<Node>]) -> BaseReturnValidation {
+
+    // Name of all nodes inside the island ...
     let inside: HashSet<&str> = island.iter().map(|n| n.name.as_str()).collect();
+
+    // For issue writing purposes
     let node_list = island.iter().map(|n| n.name.clone()).collect::<Vec<_>>().join(", ");
 
+
     let empty: HashMap<String, Variable> = HashMap::new();
+
     let mut drawn = 0.0_f64;                 // net current the sources pull OUT of the island
     let mut scale = 0.0_f64;                 // for the zero tolerance
+
     let mut sources: Vec<String> = Vec::new();
     let mut caps: Vec<String> = Vec::new();
     let mut done: HashSet<String> = HashSet::new();
@@ -125,62 +131,21 @@ pub fn validate_node_gnd_connection(graph: &Graph) -> Vec<BaseReturnValidation> 
 
     let visited = bfs_graph(graph, root_node);
 
-    // make a union also
-    let mut union = Union::new();
+    let mut un_reached : Vec<Rc<Node>> = Vec::new();
+
 
     for node in graph.nodes.iter() {
         if visited.contains(&node.name) {
             continue;
         }
+        if node.elements.borrow().is_empty() {continue;}
 
-        // add it to union also
-        union.add_node(&node.name);
+        un_reached.push(Rc::clone(node));
 
-        let elements = node.elements.borrow();
+    }
 
-        // A node with nothing attached is reported by get_dangling_nodes.
-        // Skipping it here avoids two messages for one mistake.
-        if elements.is_empty() {
-            continue;
-        }
-
-        let attached: Vec<String> = elements
-            .iter()
-            .map(|e| format!("{} ({})", e.name(), e.kind_name()))
-            .collect();
-
-        let caps: Vec<String> = elements
-            .iter()
-            .filter(|e| e.kind() == ElementType::Capacitor)
-            .map(|e| e.name().to_string())
-            .collect();
-
-        let mut msg = format!(
-            "Node {} has no DC path to ground. Elements on it: {}. ",
-            node.name,
-            attached.join(", ")
-        );
-
-        if !caps.is_empty() {
-            msg.push_str(&format!(
-                "Capacitor(s) {} are open circuits at DC, so they do not count as a path. ",
-                caps.join(", ")
-            ));
-        }
-
-        msg.push_str(&format!(
-            "Without a DC path, the voltage of node {0} is undefined. \
-             Fix: add a resistor from {0} (or from a node connected to it through \
-             resistors or inductors) to ground. If {0} is meant to be AC-coupled, \
-             it still needs a DC bias path to ground.",
-            node.name
-        ));
-
-        issues.push(BaseReturnValidation {
-            is_error: true,
-            error_type: Some(ErrorType::WiringIssue),
-            error_msg: Some(msg),
-        });
+    for island in islands(&un_reached) {
+    issues.push(describe_island(&island));
     }
 
     issues
@@ -239,7 +204,6 @@ pub fn validate_lv_loop_connection(graph: &Graph) -> Vec<BaseReturnValidation> {
 
     issues
 }
-
 
 pub fn op_specific_validation_checks(graph: &Graph) -> Vec<BaseReturnValidation> {
 
