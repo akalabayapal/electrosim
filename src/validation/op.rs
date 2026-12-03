@@ -23,6 +23,14 @@ pub fn run_validation_dc(graph: &Graph,is_sweep : bool) -> Result<Vec<BaseReturn
 
     }
 
+    if is_sweep && graph.get_sweep().is_none() {
+
+         issues.push(BaseReturnValidation { is_error: true, 
+            error_msg: Some("DCSweep mode must have a registered DC sweep registered please add the sweep in the graph.OR use OP mode".to_string()),
+             error_type: Some(ErrorType::SetupIssue) });
+
+    }
+
     // stage 1: structure (is the graph even well formed?)
     issues.extend(validate_all_elements(graph));
     issues.extend(validate_node_wiring(graph));

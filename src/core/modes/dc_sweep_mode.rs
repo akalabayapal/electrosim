@@ -1,5 +1,5 @@
-use std::collections::HashMap;
-use crate::{core::{modes::helpers::*, spice::reader::{Variable, VariableType}}, graph::{self, elements::Graph}};
+use std::{collections::HashMap, rc::Rc};
+use crate::{core::{modes::helpers::*, spice::reader::{Variable, VariableType}}, graph::{self, elements::{DcBehavior, Element, ElementType, Graph}}};
 
 
 pub struct DCSweepResult {
@@ -47,9 +47,7 @@ impl DCSweepResult {
             if value.data_type == VariableType::Voltage {
 
                 match handle_voltage_variable(graph, &mut nv, key, value,&mut dc_sweep_axis_val,true) { 
-                    Ok(expect_gnd) => { 
-                    if !expect_gnd.is_empty() {gnd_name = expect_gnd;}
-                    }
+                    Ok(expect_gnd) => {}
                     Err(err) => {
                         return Err(err);
                     }
@@ -66,6 +64,8 @@ impl DCSweepResult {
             }
 
         }
+
+        gnd_name = graph.gnd_node.as_ref().unwrap().name.to_string();
        
        
         return Ok(DCSweepResult {
@@ -82,8 +82,13 @@ impl DCSweepResult {
 impl DCSweepResult {
 
      pub fn get_node_voltage(&self, node_name: &String, step: usize) -> Result<f64, QueryError> {
+
+        if &self.gnd_name == node_name {
+            
+            return Ok(0.0);
+        }
         if self.node_voltages.contains_key(node_name) {
-            if self.node_voltages.get(node_name).unwrap().len() < step {
+            if self.node_voltages.get(node_name).unwrap().len() < step || step <= 0 {
                 return Err(QueryError::NodeNotFoundError(format!(
                     "The given step : {} is not found in result dataframe",
                     step
@@ -98,7 +103,7 @@ impl DCSweepResult {
         )));
     }
 
-    pub fn get_terminal_current( &self, element_name: &String, terminal_index: usize, step: usize) -> Result<f64, QueryError> {
+    pub fn get_terminal_current( &self, element_name : &String, terminal_index: usize, step: usize) -> Result<f64, QueryError> {
 
 
         if terminal_index <= 0 {
@@ -112,16 +117,33 @@ impl DCSweepResult {
         // check if the element at all exists
         if self.terminal_currents.contains_key(element_name) {
 
+            
+
             // also check if the terminal index is inside the allowed ports
             if let Some(current) = self.terminal_currents.get(element_name) {
+
+                    
+                if current.len() == 1 {
+                    if step > self.dc_sweep_values.len() {
+
+                        return Err(QueryError::NodeNotFoundError(format!(
+                        "The given step : {} is not found in result dataframe",
+                        step
+                    )));
+
+                    }
+
+                    return Ok(current[0][terminal_index - 1].clone());
+                }
                 
-                if current.len() < step || terminal_index > current[0].len() {
+                if current.len() < step || terminal_index > current[0].len() || step <= 0 {
 
                     return Err(QueryError::NodeNotFoundError(format!(
                         "The given step : {} is not found in result dataframe",
                         step
                     )));
                 }
+
 
                 return Ok(current[step - 1][terminal_index - 1].clone());
             } 

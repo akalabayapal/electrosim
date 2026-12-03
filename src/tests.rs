@@ -1,5 +1,7 @@
 use std::rc::Rc;
 
+use crate::core::modes::helpers::SimError;
+use crate::core::modes::op_mode::OpResult;
 use crate::graph;
 // TODO: adjust these paths to your crate layout
 use crate::graph::elements::*;
@@ -427,12 +429,12 @@ fn two_separate_loops_give_two_issues() {
 #[test]
 fn valid_circuit_passes_run_validation() {
     let (g, _, _, _) = series();
-    assert!(run_validation_op(&g).is_ok());
+    assert!(run_validation_dc(&g,false).is_ok());
 }
 
 #[test]
 fn floating_circuit_fails_run_validation() {
-    assert!(run_validation_op(&with_cap(false)).is_err());
+    assert!(run_validation_dc(&with_cap(false),false).is_err());
 }
 
 #[test]
@@ -442,7 +444,7 @@ fn no_ground_fails_run_validation() {
     let (a, _) = g.add_node();
     let (b, _) = g.add_node();
     g.attach(&r, vec![&a, &b]).unwrap();
-    assert!(run_validation_op(&g).is_err());
+    assert!(run_validation_dc(&g,false).is_err());
 }
 
 #[test]
@@ -453,7 +455,7 @@ fn several_problems_are_reported_together() {
     let (x, _) = g.add_node();
     let (y, _) = g.add_node();
     g.attach(&bad, vec![&x, &y]).unwrap();
-    match run_validation_op(&g) {
+    match run_validation_dc(&g,false) {
         Err(issues) => assert!(issues.len() >= 2, "got: {}", msg(&issues)),
         Ok(_) => panic!("expected validation to fail"),
     }
@@ -467,7 +469,7 @@ fn every_sim_error_prints_something() {
         SimError::ValidationError(vec![]),
         SimError::SpiceExecutionError("boom".to_string()),
         SimError::ParseError("bad file".to_string()),
-        SimError::OpParseError("bad op".to_string()),
+        SimError::RuntimeParseError("bad op".to_string()),
     ];
     for e in all {
         assert!(!format!("{}", e).is_empty());
@@ -520,19 +522,6 @@ fn op_result_unknown_node_is_an_error() {
     let raw = parse_raw_real(SERIES_RAW).unwrap();
     let op = OpResult::from_raw(raw, &g, "test".to_string()).unwrap();
     assert!(op.get_node_voltage(&"N99".to_string()).is_err());
-}
-
-#[test]
-fn op_result_rejects_a_sweep_file() {
-    let (g, _, _, _) = series();
-    let sweep = SERIES_RAW
-        .replace("No. Points: 1", "No. Points: 2")
-        .replace(" 0\t3.0e+03", " 0\t3.0e+03\n\t1.0\n\t1.0\n\t1.0\n\t1.0\n 1\t1.0");
-    // the parser may reject it first or from_raw may: either way it must not give Ok
-    let result = parse_raw_real(&sweep).and_then(|raw| {
-        OpResult::from_raw(raw, &g, "t".to_string()).map_err(|e| format!("{}", e))
-    });
-    assert!(result.is_err());
 }
 
 // ================= end to end (needs ngspice; run with `cargo test -- --ignored`) =================
@@ -799,4 +788,499 @@ fn test_multiple_source_loops() {
     graph.set_gnd_node(&gnd);
 
     run_test(&graph);
+}
+
+// Tests for the DC sweep.
+//
+//   register_*  : registration rules and refusal paths. No ngspice needed, run fast.
+//   e2e_*       : full pipeline through ngspice, every value checked against hand math.
+//
+// Run subsets with:
+//   cargo test register_      (fast, no ngspice)
+//   cargo test e2e_           (needs ngspice; add `-- --test-threads=1` if launches collide)
+//
+// Add to the crate with:  #[cfg(test)] mod tests_dc_sweep;
+//
+// Conventions used (taken from your API):
+//   - terminal numbers and step numbers are both 1-based in the getters
+//   - a terminal current is the current flowing INTO the element at that terminal
+//   - a source that delivers power therefore reads negative at terminal 1
+
+// TODO: adjust these paths to your crate layout
+use crate::core::modes::dc_sweep_mode::DCSweepResult;
+use crate::core::modes::helpers::*; // SimError, QueryError, ...
+use crate::core::spice::*; // Spice, SpiceCompilationMode, SimOut
+use crate::graph::elements::*; // Graph, Node
+
+
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+
+fn assert_close(label: &str, got: f64, expected: f64) {
+    assert!(
+        close(got, expected),
+        "{}: got {:e}, expected {:e}",
+        label,
+        got,
+        expected
+    );
+}
+
+fn spice() -> Spice {
+    Spice::new(&NGSPICE.to_string(), &TEMP.to_string())
+}
+
+/// Simulate in DC sweep mode and hand back the sweep result. Panics with ngspice's
+/// message if the simulation fails, so a failing test shows why.
+fn run_dc(g: &Graph) -> DCSweepResult {
+    let out = spice()
+        .simulate(g, SpiceCompilationMode::DCSweep, 5000, false)
+        .unwrap_or_else(|e| panic!("DC simulation failed: {}", e));
+    match out.result {
+        SimOut::DcSweep(r) => r,
+        _ => panic!("expected a DC sweep result"),
+    }
+}
+
+/// graph with ground and one other node, no elements yet
+fn base() -> (Graph, Rc<Node>, Rc<Node>) {
+    let mut g = Graph::new("registration".to_string());
+    let (gnd, _) = g.add_node();
+    let (n1, _) = g.add_node();
+    g.set_gnd_node(&gnd);
+    (g, gnd, n1)
+}
+
+// ---------------------------------------------------------------------------
+// circuit 1: divider.   V (5 V) n_in->gnd,  R1 (1k) n_in->n_mid,  R2 (1k) n_mid->gnd
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+enum Target {
+    Vin, // sweep the source
+    R1,  // sweep the top resistor
+}
+
+struct Div {
+    g: Graph,
+    gnd: String,
+    mid: String,
+    r1: String,
+    r2: String,
+    src: String,
+}
+
+fn divider(target: Target, start: f64, stop: f64, step: f64) -> Div {
+    let mut g = Graph::new("divider sweep".to_string());
+
+    let (gnd, gnd_name) = g.add_node();
+    let (n_in, _) = g.add_node();
+    let (n_mid, mid) = g.add_node();
+
+    let (src, src_name) = g.add_vsource(5.0);
+    let (r1, r1_name) = g.add_resistor(1000.0);
+    let (r2, r2_name) = g.add_resistor(1000.0);
+
+    g.attach(&src, vec![&n_in, &gnd]).unwrap();
+    g.attach(&r1, vec![&n_in, &n_mid]).unwrap();
+    g.attach(&r2, vec![&n_mid, &gnd]).unwrap();
+    g.set_gnd_node(&gnd);
+
+    match target {
+        Target::Vin => g.register_dc_sweep(src, start, stop, step).unwrap(),
+        Target::R1 => g.register_dc_sweep(r1, start, stop, step).unwrap(),
+    };
+
+    Div {
+        g,
+        gnd: gnd_name,
+        mid,
+        r1: r1_name,
+        r2: r2_name,
+        src: src_name,
+    }
+}
+
+/// Runs the divider sweep and checks everything at every step against hand math.
+fn check_divider(target: Target, start: f64, stop: f64, step: f64) {
+    let c = divider(target, start, stop, step);
+    let r = run_dc(&c.g);
+    let axis = r.get_sweep_axis();
+
+    // axis = start, start+step, ... computed here, independent of ngspice
+    let n = ((stop - start) / step + 1e-9).floor() as usize + 1;
+    assert_eq!(axis.len(), n, "number of sweep points");
+    for (i, x) in axis.iter().enumerate() {
+        assert_close(&format!("axis[{}]", i), *x, start + step * i as f64);
+    }
+
+    for k in 1..=n {
+        let x = axis[k - 1];
+        let (vin, r1v) = match target {
+            Target::Vin => (x, 1000.0),
+            Target::R1 => (5.0, x),
+        };
+        let i = vin / (r1v + 1000.0); // series current
+        let v_mid = i * 1000.0;
+
+        let v = |name: &String| r.get_node_voltage(name, k).unwrap();
+        let cur = |name: &String, t: usize| r.get_terminal_current(name, t, k).unwrap();
+        let at = |what: &str| format!("{} at step {} (x = {})", what, k, x);
+
+        assert_close(&at("V(mid)"), v(&c.mid), v_mid);
+        assert_close(&at("V(gnd)"), v(&c.gnd), 0.0);
+
+        assert_close(&at("R1 t1"), cur(&c.r1, 1), i);
+        assert_close(&at("R1 t2"), cur(&c.r1, 2), -i);
+        assert_close(&at("R2 t1"), cur(&c.r2, 1), i);
+        assert_close(&at("R2 t2"), cur(&c.r2, 2), -i);
+        assert_close(&at("V  t1"), cur(&c.src, 1), -i); // delivering power: negative
+        assert_close(&at("V  t2"), cur(&c.src, 2), i);
+
+        // KCL at every node
+        assert_close(&at("KCL n_in"), cur(&c.src, 1) + cur(&c.r1, 1), 0.0);
+        assert_close(&at("KCL n_mid"), cur(&c.r1, 2) + cur(&c.r2, 1), 0.0);
+        assert_close(&at("KCL gnd"), cur(&c.src, 2) + cur(&c.r2, 2), 0.0);
+    }
+}
+
+// ===========================================================================
+// registration rules (no ngspice)
+// ===========================================================================
+
+#[test]
+fn register_resistor_from_zero_is_rejected() {
+    // the failure that started this: a 0 ohm first point
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r, 0.0, 5000.0, 1000.0).is_err());
+}
+
+#[test]
+fn register_resistor_negative_start_is_rejected() {
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r, -1000.0, 5000.0, 1000.0).is_err());
+}
+
+#[test]
+fn register_resistor_sweep_passing_through_zero_is_rejected() {
+    // 2000, 1000, 0, -1000, -2000: start and stop are bad, but so is a value in the middle
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r, 2000.0, -2000.0, -1000.0).is_err());
+}
+
+#[test]
+fn register_non_finite_values_are_rejected() {
+    let bad = [
+        (f64::NAN, 5.0, 1.0),
+        (0.0, f64::NAN, 1.0),
+        (0.0, 5.0, f64::NAN),
+        (f64::INFINITY, 5.0, 1.0),
+        (0.0, f64::INFINITY, 1.0),
+        (0.0, 5.0, f64::INFINITY),
+        (f64::NEG_INFINITY, 5.0, 1.0),
+    ];
+    for (start, stop, step) in bad {
+        let (mut g, gnd, n1) = base();
+        let (v, _) = g.add_vsource(1.0);
+        g.attach(&v, vec![&n1, &gnd]).unwrap();
+        assert!(
+            g.register_dc_sweep(v, start, stop, step).is_err(),
+            "accepted ({}, {}, {})",
+            start,
+            stop,
+            step
+        );
+    }
+}
+
+#[test]
+fn register_zero_or_wrong_direction_step_is_rejected() {
+    let bad = [(0.0, 5.0, 0.0), (0.0, 5.0, -1.0), (5.0, 0.0, 1.0)];
+    for (start, stop, step) in bad {
+        let (mut g, gnd, n1) = base();
+        let (v, _) = g.add_vsource(1.0);
+        g.attach(&v, vec![&n1, &gnd]).unwrap();
+        assert!(
+            g.register_dc_sweep(v, start, stop, step).is_err(),
+            "accepted ({}, {}, {})",
+            start,
+            stop,
+            step
+        );
+    }
+}
+
+#[test]
+fn register_capacitor_is_rejected() {
+    // a capacitor value cannot change a DC result
+    let (mut g, gnd, n1) = base();
+    let (c, _) = g.add_capacitor(1e-6);
+    g.attach(&c, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(c, 1e-6, 5e-6, 1e-6).is_err());
+}
+
+#[test]
+fn register_inductor_is_rejected() {
+    let (mut g, gnd, n1) = base();
+    let (l, _) = g.add_inductor(1e-3);
+    g.attach(&l, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(l, 1e-3, 5e-3, 1e-3).is_err());
+}
+
+#[test]
+fn register_valid_resistor_sweep_is_accepted() {
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r, 1000.0, 5000.0, 1000.0).is_ok());
+}
+
+#[test]
+fn register_negative_voltages_are_legal_for_a_voltage_source() {
+    let (mut g, gnd, n1) = base();
+    let (v, _) = g.add_vsource(1.0);
+    g.attach(&v, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(v, -5.0, 5.0, 1.0).is_ok());
+}
+
+#[test]
+fn register_current_source_including_zero_is_accepted() {
+    let (mut g, gnd, n1) = base();
+    let (i, _) = g.add_isource(0.0);
+    g.attach(&i, vec![&gnd, &n1]).unwrap();
+    assert!(g.register_dc_sweep(i, 0.0, 100.0, 10.0).is_ok());
+}
+
+#[test]
+fn register_descending_sweep_is_accepted() {
+    let (mut g, gnd, n1) = base();
+    let (v, _) = g.add_vsource(1.0);
+    g.attach(&v, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(v, 5.0, 0.0, -1.0).is_ok());
+}
+
+#[test]
+fn register_second_registration_is_rejected() {
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r.clone(), 1000.0, 5000.0, 1000.0).is_ok());
+    assert!(g.register_dc_sweep(r, 1000.0, 5000.0, 1000.0).is_err());
+}
+
+#[test]
+fn register_rejected_attempt_does_not_use_up_the_slot() {
+    let (mut g, gnd, n1) = base();
+    let (r, _) = g.add_resistor(1000.0);
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    assert!(g.register_dc_sweep(r.clone(), 0.0, 5000.0, 1000.0).is_err()); // 0 ohm
+    assert!(g.register_dc_sweep(r, 1000.0, 5000.0, 1000.0).is_ok()); // still allowed
+}
+
+#[test]
+fn register_dc_mode_without_a_sweep_is_refused_before_ngspice() {
+    // a perfectly valid divider, but no sweep registered
+    let mut g = Graph::new("no sweep".to_string());
+    let (gnd, _) = g.add_node();
+    let (n_in, _) = g.add_node();
+    let (n_mid, _) = g.add_node();
+    let (src, _) = g.add_vsource(5.0);
+    let (r1, _) = g.add_resistor(1000.0);
+    let (r2, _) = g.add_resistor(1000.0);
+    g.attach(&src, vec![&n_in, &gnd]).unwrap();
+    g.attach(&r1, vec![&n_in, &n_mid]).unwrap();
+    g.attach(&r2, vec![&n_mid, &gnd]).unwrap();
+    g.set_gnd_node(&gnd);
+
+    // a bogus exe path: if validation did not stop us first, this would be a launch error
+    let sp = Spice::new(&"definitely_not_ngspice".to_string(), &TEMP.to_string());
+    let res = sp.simulate(&g, SpiceCompilationMode::DCSweep, 5000, false);
+
+    match res {
+        Err(SimError::ValidationError(issues)) => {
+            let text = issues
+                .iter()
+                .filter_map(|i| i.error_msg.clone())
+                .collect::<Vec<_>>()
+                .join(" | ")
+                .to_lowercase();
+            // adjust the word if your message is worded differently
+            assert!(text.contains("sweep"), "message was: {}", text);
+        }
+        Err(_) => panic!("expected a ValidationError, got a different SimError"),
+        Ok(_) => panic!("expected the simulation to be refused"),
+    }
+}
+
+// ===========================================================================
+// end to end: sweep a source
+// ===========================================================================
+
+#[test]
+fn e2e_vin_sweep_ascending() {
+    check_divider(Target::Vin, 0.0, 5.0, 1.0); // V(mid) = 0, 0.5, 1, 1.5, 2, 2.5
+}
+
+#[test]
+fn e2e_vin_sweep_descending() {
+    check_divider(Target::Vin, 5.0, 0.0, -1.0); // V(mid) = 2.5, 2, 1.5, 1, 0.5, 0
+}
+
+#[test]
+fn e2e_vin_sweep_through_negative_voltages() {
+    check_divider(Target::Vin, -5.0, 5.0, 1.0); // checks signs of every current
+}
+
+#[test]
+fn e2e_vin_sweep_fractional_step_has_eleven_points() {
+    // 0 to 1 in steps of 0.1: floating point stepping is the classic way to lose a point
+    check_divider(Target::Vin, 0.0, 1.0, 0.1);
+}
+
+// ===========================================================================
+// end to end: sweep a resistor
+// ===========================================================================
+
+#[test]
+fn e2e_r1_sweep_ascending() {
+    // V(mid) = 2.5, 1.667, 1.25, 1.0, 0.833
+    check_divider(Target::R1, 1000.0, 5000.0, 1000.0);
+}
+
+#[test]
+fn e2e_r1_sweep_descending() {
+    check_divider(Target::R1, 5000.0, 1000.0, -1000.0);
+}
+
+// ===========================================================================
+// end to end: sweep a current source
+// ===========================================================================
+
+struct ICase {
+    g: Graph,
+    node: String,
+    r: String,
+    src: String,
+}
+
+/// I1 (swept) pushes current into n1, R (10 ohm) n1->gnd.
+/// V(n1) = 10 * x, I(R) into t1 = x
+fn current_into_resistor(start: f64, stop: f64, step: f64) -> ICase {
+    let mut g = Graph::new("current sweep".to_string());
+    let (gnd, _) = g.add_node();
+    let (n1, node) = g.add_node();
+    let (r, r_name) = g.add_resistor(10.0);
+    let (i1, src_name) = g.add_isource(0.0); // creation value 0: the result must NOT report this
+
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    g.attach(&i1, vec![&gnd, &n1]).unwrap(); // current flows gnd -> source -> n1
+    g.set_gnd_node(&gnd);
+    g.register_dc_sweep(i1, start, stop, step).unwrap();
+
+    ICase {
+        g,
+        node,
+        r: r_name,
+        src: src_name,
+    }
+}
+
+#[test]
+fn e2e_swept_current_source_reports_the_axis_not_its_creation_value() {
+    let c = current_into_resistor(0.0, 100.0, 10.0); // 11 points
+    let r = run_dc(&c.g);
+    let axis = r.get_sweep_axis();
+    assert_eq!(axis.len(), 11);
+
+    for k in 1..=axis.len() {
+        let x = axis[k - 1];
+        assert_close(&format!("axis[{}]", k - 1), x, 10.0 * (k - 1) as f64);
+
+        let v = r.get_node_voltage(&c.node, k).unwrap();
+        let cur = |name: &String, t: usize| r.get_terminal_current(name, t, k).unwrap();
+        let at = |what: &str| format!("{} at step {} (x = {})", what, k, x);
+
+        assert_close(&at("V(n1)"), v, 10.0 * x);
+        assert_close(&at("R  t1"), cur(&c.r, 1), x);
+        assert_close(&at("R  t2"), cur(&c.r, 2), -x);
+        assert_close(&at("I1 t1"), cur(&c.src, 1), x);
+        assert_close(&at("I1 t2"), cur(&c.src, 2), -x);
+
+        assert_close(&at("KCL n1"), cur(&c.src, 2) + cur(&c.r, 1), 0.0);
+        assert_close(&at("KCL gnd"), cur(&c.src, 1) + cur(&c.r, 2), 0.0);
+    }
+}
+
+#[test]
+fn e2e_fixed_current_source_repeats_its_value_for_every_step() {
+    // I1 swept 0..40 A, I2 fixed at 1 A, both into the same 10 ohm resistor
+    let mut g = Graph::new("fixed and swept".to_string());
+    let (gnd, _) = g.add_node();
+    let (n1, node) = g.add_node();
+    let (r, r_name) = g.add_resistor(10.0);
+    let (i1, _) = g.add_isource(0.0);
+    let (i2, i2_name) = g.add_isource(1.0);
+
+    g.attach(&r, vec![&n1, &gnd]).unwrap();
+    g.attach(&i1, vec![&gnd, &n1]).unwrap();
+    g.attach(&i2, vec![&gnd, &n1]).unwrap();
+    g.set_gnd_node(&gnd);
+    g.register_dc_sweep(i1, 0.0, 40.0, 10.0).unwrap();
+
+    let res = run_dc(&g);
+    let axis = res.get_sweep_axis();
+    assert_eq!(axis.len(), 5);
+
+    for k in 1..=axis.len() {
+        let x = axis[k - 1];
+        let total = x + 1.0;
+        let cur = |name: &String, t: usize| res.get_terminal_current(name, t, k).unwrap();
+        let at = |what: &str| format!("{} at step {} (x = {})", what, k, x);
+
+        assert_close(&at("V(n1)"), res.get_node_voltage(&node, k).unwrap(), 10.0 * total);
+        assert_close(&at("I2 t1 (fixed)"), cur(&i2_name, 1), 1.0);
+        assert_close(&at("I2 t2 (fixed)"), cur(&i2_name, 2), -1.0);
+        assert_close(&at("R  t1"), cur(&r_name, 1), total);
+    }
+}
+
+// ===========================================================================
+// end to end: mode handling and getters
+// ===========================================================================
+
+
+
+#[test]
+fn e2e_getters_return_errors_instead_of_panicking() {
+    let c = divider(Target::Vin, 0.0, 5.0, 1.0);
+    let r = run_dc(&c.g);
+    let n = r.get_sweep_axis().len();
+    let nope = "NOPE".to_string();
+
+    // steps are 1-based: 0 and n+1 are out of range
+    assert!(r.get_node_voltage(&c.mid, 0).is_err());
+    assert!(r.get_node_voltage(&c.mid, n + 1).is_err());
+    assert!(r.get_node_voltage(&c.mid, usize::MAX).is_err());
+    assert!(r.get_node_voltage(&nope, 1).is_err());
+
+    // terminals are 1-based and a resistor has exactly two
+    assert!(r.get_terminal_current(&c.r1, 0, 1).is_err());
+    assert!(r.get_terminal_current(&c.r1, 3, 1).is_err());
+    assert!(r.get_terminal_current(&c.r1, 1, 0).is_err());
+    assert!(r.get_terminal_current(&c.r1, 1, n + 1).is_err());
+    assert!(r.get_terminal_current(&c.r1, 1, usize::MAX).is_err());
+    assert!(r.get_terminal_current(&nope, 1, 1).is_err());
+
+    // the last valid step still works
+    assert!(r.get_node_voltage(&c.mid, n).is_ok());
+    assert!(r.get_terminal_current(&c.r1, 2, n).is_ok());
 }

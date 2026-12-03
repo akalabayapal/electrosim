@@ -49,7 +49,7 @@ impl OpResult {
 
                 match handle_voltage_variable(graph, &mut nv, key, value,&mut dc_sweep_axis_val,false) { 
                     Ok(expect_gnd) => { 
-                    if !expect_gnd.is_empty() {gnd_name = expect_gnd;}
+          
                     }
                     Err(err) => {
                         return Err(err);
@@ -62,6 +62,8 @@ impl OpResult {
                 handle_current_variable(graph, &raw, key, &mut terminal_curr , &mut dc_sweep_axis_val,false)?;
             }
         }
+
+        gnd_name = graph.gnd_node.as_ref().unwrap().name.to_string();
        
        
         return Ok(OpResult {

@@ -1,4 +1,8 @@
 #![allow(unused)]
+
+#[cfg(test)]
+pub mod tests;
+
 pub mod core;
 mod graph;
 mod validation;
@@ -32,7 +36,7 @@ fn main() {
     gh.attach(&r1, vec![&n1,&gnd]);
     gh.attach(&v1, vec![&gnd,&n1]);
 
-    gh.register_dc_sweep(v1, 0.0, 100.0, 10.0).unwrap();
+    //gh.register_dc_sweep(v1, 0.0, 100.0, 10.0).unwrap();
 
     gh.set_gnd_node(&gnd);
     

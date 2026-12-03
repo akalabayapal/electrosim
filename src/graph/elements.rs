@@ -158,11 +158,19 @@ impl Graph {
             return Err("Can not sweep as the number of nodes connected to the elements is 0. Hence it is a isolated node.".to_string())  
         }
 
-        if (start-stop) * step > 0.0 {
+        if (start-stop) * step > 0.0 || !start.is_finite() || !stop.is_finite() || !step.is_finite() || step == 0.0  {
             return Err("The start,stop and step is such that simulation will go in a inf loop. Please correct them".to_string())
         }
 
+
+
         if(element.kind() == ElementType::Resistor) {
+
+            if start <= 0.0 || stop <= 0.0 {
+
+                return Err("Can not sweep via val = 0 for registors. Please check the range".to_string()) 
+
+            } 
 
             self.dc_sweep = Some(Rc::clone(&element));
             self.sweep = (start,stop,step);

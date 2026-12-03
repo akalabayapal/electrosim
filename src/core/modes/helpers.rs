@@ -118,7 +118,7 @@ pub fn handle_independent_of_raw_terminal_currents(graph :&Graph , raw: &HashMap
 }
 
 
-pub fn handle_voltage_variable(graph : &Graph, nv : &mut HashMap<String, Vec<f64>>, key : &String , value : &Variable, dc_sweep_val_vec : &mut Vec<f64>,is_dc_sweep : bool) -> Result<String,SimError> {
+pub fn handle_voltage_variable(graph : &Graph, nv : &mut HashMap<String, Vec<f64>>, key : &String , value : &Variable, dc_sweep_val_vec : &mut Vec<f64>,is_dc_sweep : bool) -> Result<bool,SimError> {
     
         // this checks if the node is present or not
         // if node is not present or name is malfunctioning the error is propagated above
@@ -129,7 +129,7 @@ pub fn handle_voltage_variable(graph : &Graph, nv : &mut HashMap<String, Vec<f64
 
             if key.ends_with("SWEEP") {
             dc_sweep_val_vec.extend(value.values.clone());
-            return Ok("".to_string());
+            return Ok(true);
         }
 
         }
@@ -141,12 +141,9 @@ pub fn handle_voltage_variable(graph : &Graph, nv : &mut HashMap<String, Vec<f64
         nv.insert(name.to_string(), value.values.clone());
 
         // search if this is gnd . if gnd fix the gnd value . Unwrapping here is ok as the validation engine has passed it
-        if key.to_string() == graph.gnd_node.as_ref().unwrap().name {
+       
 
-                return Ok(key.to_string()); // save the name
-        }
-
-            return  Ok("".to_string());
+            return  Ok(true);
 }
 
 pub fn handle_current_variable(graph : &Graph ,raw: &HashMap<String, Variable>,key : &String , terminal_curr : &mut HashMap<String,Vec<Vec<f64>>> , dc_sweep_val_vec : &mut Vec<f64>,is_dc_sweep : bool) -> Result<bool,SimError> {

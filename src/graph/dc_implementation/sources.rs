@@ -49,6 +49,7 @@ impl Element for CurrentSource {
     }
     fn probes(&self) -> Vec<String> {vec![]}
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
+
         if raw.contains_key(key) {
             return Ok(two_terminal(raw, "I-SWEEP")?);
             
