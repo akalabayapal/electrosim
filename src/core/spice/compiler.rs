@@ -28,7 +28,13 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
     }
 
     
-
+    if let Some(sweep ) = graph.get_sweep() {
+        file_buffer.push_str(&format!(".dc {} {} {} {} \n",sweep.0.name() , sweep.1 , sweep.2 , sweep.3));
+    }
+    else  {
+        //file_buffer.push_str(&"   op\n");
+    }
+    
 
     // placeholder \n
     file_buffer.push_str("\n\n\n");
@@ -39,7 +45,14 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
     // Put the save all command
     file_buffer.push_str(&format!("   save all {}\n", save_all_line));
 
-    file_buffer.push_str(&"   op\n");
+    // dc sweep line
+    if let Some(sweep ) = graph.get_sweep() {
+        file_buffer.push_str("run\n");
+    }
+    else  {
+        file_buffer.push_str(&"   op\n");
+    }
+    
 
 
     // make a uuid file path...
@@ -59,3 +72,4 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
 
 
 }
+

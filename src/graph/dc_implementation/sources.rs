@@ -5,10 +5,15 @@ use crate::{core::spice::reader::Variable, graph::elements::{DcBehavior, Element
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)
 // This is the current derivation implementation for the two terminal networks like R L or C
-fn two_terminal(raw: &HashMap<String, Variable>, key: &str) -> Result<Vec<f64>, String> {
-    let var = raw.get(key).ok_or_else(|| format!("no current found for '{}'", key))?;
-    let x = *var.values.first().ok_or_else(|| format!("'{}' has no values", key))?;
-    Ok(vec![x, -x])
+fn two_terminal(raw: &HashMap<String, Variable>, key: &str) -> Result<Vec<Vec<f64>>, String> {
+    
+     let var = raw.get(key).ok_or_else(|| format!("no current found for '{}'", key))?; 
+
+     if var.values.is_empty() {
+         return Err(format!("'{}' has no values", key));
+     }
+
+    Ok(var.values.iter().map(|&x| vec![x, -x]).collect())
 
 }
 
@@ -43,8 +48,12 @@ impl Element for CurrentSource {
         false
     }
     fn probes(&self) -> Vec<String> {vec![]}
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
-        return Ok(vec![self.value , -self.value]);
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
+        if raw.contains_key(key) {
+            return Ok(two_terminal(raw, "I-SWEEP")?);
+            
+        }
+        return Ok(vec![vec![self.value , -self.value]]);
     }
 
 }
@@ -70,7 +79,7 @@ impl Element for VoltageSource {
 
     fn value(&self) -> f64 {self.value}
     fn probes(&self) -> Vec<String> { vec![] } // ngspice always saves i(v1) for sources
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 
@@ -97,7 +106,7 @@ impl Element for VCVSource {
     fn value(&self) -> f64 { return self.multiplier;} // TODO : VCVS source always has a -1 value. No meaning just keeps validation safe
     fn probes(&self) -> Vec<String> { vec![] } // ngspice always saves i(v1) for sources
 
-   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
     fn validation_extra(&self,graph : &Graph) -> Vec<BaseReturnValidation> {
@@ -237,7 +246,7 @@ impl Element for VCCSource {
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] } 
 
-   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 
@@ -314,7 +323,7 @@ impl Element for CCVSource {
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] } 
 
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 
@@ -385,7 +394,7 @@ impl Element for CCCSource {
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] } 
 
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 

@@ -13,11 +13,12 @@ use crate::{
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)
 // This is the current derivation implementation for the two terminal networks like R L or C
-fn two_terminal(raw: &HashMap<String, Variable>, key: &str) -> Result<Vec<f64>, String> {
-    let var = raw.get(key).ok_or_else(|| format!("no current found for '{}'", key))?;
-    let x = *var.values.first().ok_or_else(|| format!("'{}' has no values", key))?;
-    Ok(vec![x, -x])
-
+fn two_terminal(raw: &HashMap<String, Variable>, key: &str) -> Result<Vec<Vec<f64>>, String> {
+    let var = raw.get(key).ok_or_else(|| format!("no current found for '{}'", key))?; 
+     if var.values.is_empty() {
+         return Err(format!("'{}' has no values", key));
+     }
+    Ok(var.values.iter().map(|&x| vec![x, -x]).collect())
 }
 
 // RLC structures
@@ -53,7 +54,7 @@ impl Element for Resistor {
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
 
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
   
@@ -79,7 +80,7 @@ impl Element for Capacitor {
     }
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
-   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+   fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 
@@ -106,7 +107,7 @@ impl Element for Inductor {
     
 
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String> {
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
         two_terminal(raw, key)
     }
 

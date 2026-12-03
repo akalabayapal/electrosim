@@ -1,5 +1,6 @@
 use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::fmt::format;
 use std::rc::Rc;
 use uuid::Uuid;
 use crate::core::spice::reader::Variable;
@@ -52,7 +53,7 @@ pub enum ValueType {
     PureImg
 }
 
-// ---------- the trait: required methods, then provided (default) ones ----------
+
 pub trait Element {
     // required: each element type must say these things about itself
 
@@ -73,7 +74,7 @@ pub trait Element {
     fn allow_value(&self) -> (bool,bool,ValueType);
 
     // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
-    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<f64>, String>;
+    fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String>;
 
     // this determines if raw data is needed for the current calculation . For example current source do not need it.
     fn current_dependent_on_raw(&self) -> bool;
@@ -109,6 +110,7 @@ pub enum AttachError {
     WrongTerminalCount { expected: usize, got: usize },
 }
 
+
 pub struct Graph {
     pub name : String,
     pub elements: Vec<Rc<dyn Element>>,
@@ -118,6 +120,8 @@ pub struct Graph {
     pub nodes: Vec<Rc<Node>>,
     pub gnd_node: Option<Rc<Node>>,
     pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
+    dc_sweep : Option<Rc<dyn Element>>,
+    sweep : (f64,f64,f64)
 }
 
 
@@ -131,8 +135,58 @@ impl Graph {
             gnd_node: None, counters: HashMap::new() , 
             elements_index : HashMap::new() ,
             node_names : HashSet::new() ,
-            current_holding_ele : HashSet::new()
+            current_holding_ele : HashSet::new(),
+            dc_sweep : None,
+            sweep : (0.0,0.0,0.0)
          }
+    }
+
+    pub fn register_dc_sweep(&mut self,element : Rc<dyn Element> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
+
+        if !self.dc_sweep.is_none() {
+            return Err(format!("Already registered sweep with respect to element : {} ({})",
+             self.dc_sweep.as_ref().unwrap().name(), 
+            self.dc_sweep.as_ref().unwrap().kind_name()));
+        }
+
+        // validate them
+        if element.kind() == ElementType::Resistor && start == 0.0 {
+         return Err("Can not sweep from start = 0 for registors.".to_string())   
+        }
+
+        if element.core().nodes.borrow().is_empty(){
+            return Err("Can not sweep as the number of nodes connected to the elements is 0. Hence it is a isolated node.".to_string())  
+        }
+
+        if (start-stop) * step > 0.0 {
+            return Err("The start,stop and step is such that simulation will go in a inf loop. Please correct them".to_string())
+        }
+
+        if(element.kind() == ElementType::Resistor) {
+
+            self.dc_sweep = Some(Rc::clone(&element));
+            self.sweep = (start,stop,step);
+            return Ok(true);
+
+        }
+
+
+        if (element.dc_behavior() != DcBehavior::Conducts && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)) {
+            self.dc_sweep = Some(Rc::clone(&element));
+            self.sweep = (start,stop,step);
+            return Ok(true);
+        }
+
+        return Err(format!("Can sweep only resistors or independent current/voltage sources. Provided kind : {}",element.kind_name()));
+
+    }
+
+    pub fn get_sweep(&self) -> Option<(Rc<dyn Element> , f64 , f64 , f64)> {
+        if self.dc_sweep.is_none() {
+            return None;
+        }
+
+        return Some((Rc::clone(self.dc_sweep.as_ref().unwrap()),self.sweep.0,self.sweep.1,self.sweep.2));
     }
 
     pub fn push_element(&mut self, e: Rc<dyn Element>) {
@@ -141,11 +195,8 @@ impl Graph {
         if !e.current_dependent_on_raw(){
             self.current_holding_ele.insert(e.name().to_string()); // push it to here
         }
-
         self.elements.push(e);
-
     }
-
 
     pub fn element_by_name(&self, name: &str) -> Option<&Rc<dyn Element>> {
         return self.elements_index.get(name).map(|&i| &self.elements[i]);

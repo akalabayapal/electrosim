@@ -76,10 +76,10 @@ fn describe_island(island: &[Rc<Node>]) -> BaseReturnValidation {
                     if let Ok(cur) = e.terminal_currents(&empty,&e.name().to_string()) {
                         // cur[k] = current into the element at terminal k+1
                         for (k, n) in e.core().nodes.borrow().iter().enumerate() {
-                            if inside.contains(n.name.as_str()) { drawn += cur[k]; }
+                            if inside.contains(n.name.as_str()) { drawn += cur[0][k]; }
                         }
-                        scale = scale.max(cur[0].abs());
-                        sources.push(format!("{} ({} A)", e.name(), cur[0]));
+                        scale = scale.max(cur[0][0].abs());
+                        sources.push(format!("{} ({} A)", e.name(), cur[0][0]));
                     }
                 }
                 DcBehavior::Open => caps.push(e.name().to_string()),
