@@ -116,28 +116,28 @@ impl Element for Inductor {
 // Impl them in graph function
 
 impl Graph {
-    pub fn add_resistor(&mut self, value: f64) -> (Rc<Resistor>,String) {
+    pub fn add_resistor(&mut self, value: f64) -> Rc<Resistor> {
         let name = self.next_name('R');
         let r = Rc::new(Resistor { core: ElementCore::new(name.clone()), value : value });
     
         self.push_element(r.clone());
-        (r,name)
+        r
     }
 
-    pub fn add_capacitor(&mut self, value: f64) -> (Rc<Capacitor>,String) {
+    pub fn add_capacitor(&mut self, value: f64) -> Rc<Capacitor> {
         let name =  self.next_name('C');
         let c = Rc::new(Capacitor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(c.clone());
 
         println!("Probe : {:?} Value : {}" , c.probes() ,c.value);
         
-        (c,name)
+        c
     }
 
-    pub fn add_inductor(&mut self, value: f64) -> (Rc<Inductor>,String) {
+    pub fn add_inductor(&mut self, value: f64) -> Rc<Inductor> {
         let name =  self.next_name('L');
         let i = Rc::new(Inductor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(i.clone());
-        (i,name)
+        i
     }
 }

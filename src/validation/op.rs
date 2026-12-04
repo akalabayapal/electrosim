@@ -35,11 +35,6 @@ pub fn run_validation_dc(graph: &Graph,is_sweep : bool) -> Result<Vec<BaseReturn
     issues.extend(validate_all_elements(graph));
     issues.extend(validate_node_wiring(graph));
 
-    // gate: graph-walk checks are meaningless on a broken graph
-    if has_errors(&issues) {
-        return Err(issues);
-    }
-
     // stage 2: circuit behaviour at .op mode
     issues.extend(op_specific_validation_checks(graph));
 

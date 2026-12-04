@@ -1,7 +1,10 @@
-
+pub mod compiler;
+pub mod executor;
+pub mod reader;
+pub mod modes;
 
 use crate::{
-    core::{modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, spice::{
+    core::{spice::modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, spice::{
         compiler::compile_spice_op,
         executor::execute_spice_netlist,
         reader::{Variable, VariableType, fetch_real},
@@ -22,11 +25,8 @@ use std::{
 };
 
 
-use crate::core::modes::helpers::*;
+use crate::core::spice::modes::helpers::*;
 
-pub mod compiler;
-pub mod executor;
-pub mod reader;
 
 
 
@@ -109,10 +109,10 @@ fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , c
 }
 
 impl Spice {
-    pub fn new(nsgpice_exe: &String, temp_dir: &String) -> Self {
+    pub fn new(nsgpice_exe: impl AsRef<std::path::Path>, temp_dir: impl AsRef<std::path::Path>) -> Self {
         return Self {
-            ngspice_exe: nsgpice_exe.clone(),
-            temp_dir: temp_dir.clone(),
+            ngspice_exe: nsgpice_exe.as_ref().to_str().unwrap().to_string(),
+            temp_dir: temp_dir.as_ref().to_str().unwrap().to_string(),
         };
     }
 

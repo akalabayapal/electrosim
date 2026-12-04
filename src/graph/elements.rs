@@ -4,6 +4,7 @@ use std::fmt::format;
 use std::rc::Rc;
 use uuid::Uuid;
 use crate::core::spice::reader::Variable;
+use crate::graph::elements;
 use crate::validation::validation_return::BaseReturnValidation;
 
 
@@ -31,11 +32,16 @@ pub enum DcBehavior {
 pub struct ElementCore {
     pub name: String,
     pub nodes: RefCell<Vec<Rc<Node>>>, // terminal order = attach order . Nodes connected to element
+    pub uid_name: String
 }
 
 impl ElementCore {
     pub fn new(name: String) -> Self {
-        ElementCore { name, nodes: RefCell::new(Vec::new()) }
+        ElementCore {
+            name,
+            uid_name: Uuid::new_v4().to_string(),
+            nodes: RefCell::new(Vec::new()),
+        }
     }
 }
 // ========================================================================================
@@ -73,16 +79,20 @@ pub trait Element {
 
     fn allow_value(&self) -> (bool,bool,ValueType);
 
+
     // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String>;
 
     // this determines if raw data is needed for the current calculation . For example current source do not need it.
     fn current_dependent_on_raw(&self) -> bool;
+    
+    fn is_dependent(&self) -> bool {false}
 
     // provided: built from the required ones, like a base-class method . This is checked by the basic_element checker
     fn terminal_count(&self) -> usize { 2 }
 
     fn name(&self) -> &str { &self.core().name }
+    fn uid_name(&self) -> &str { &self.core().uid_name }
 
     fn validation_extra(&self,graph : &Graph) -> Vec<BaseReturnValidation> {
         return vec![];
@@ -127,9 +137,9 @@ pub struct Graph {
 
 // Init and some other methods  to be defined from here as the elements_index can't be got from there
 impl Graph {
-    pub fn new(name : String) -> Self {
+    pub fn new(name : impl Into<String>) -> Self {
         Graph {
-            name : name, 
+            name : name.into(), 
             elements: Vec::new(), 
             nodes: Vec::new(), 
             gnd_node: None, counters: HashMap::new() , 
@@ -141,12 +151,22 @@ impl Graph {
          }
     }
 
-    pub fn register_dc_sweep(&mut self,element : Rc<dyn Element> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
+    pub fn register_dc_sweep<E: Element + 'static>(&mut self,element : &Rc<E> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
 
         if !self.dc_sweep.is_none() {
             return Err(format!("Already registered sweep with respect to element : {} ({})",
              self.dc_sweep.as_ref().unwrap().name(), 
             self.dc_sweep.as_ref().unwrap().kind_name()));
+        }
+
+        let belongs_to_graph = self
+            .element_by_name(element.name())
+            .is_some_and(|e| e.uid_name() == element.uid_name());
+        if !belongs_to_graph {
+            return Err(format!(
+                "Element {} does not belong to this graph.",
+                element.name()
+            ));
         }
 
         // validate them
@@ -172,18 +192,20 @@ impl Graph {
 
             } 
 
-            self.dc_sweep = Some(Rc::clone(&element));
+            self.dc_sweep = Some(Rc::<E>::clone(element));
             self.sweep = (start,stop,step);
             return Ok(true);
 
         }
 
 
-        if (element.dc_behavior() != DcBehavior::Conducts && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)) {
-            self.dc_sweep = Some(Rc::clone(&element));
+        if (element.is_dependent() == false && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)) {
+            
+            self.dc_sweep = Some(Rc::<E>::clone(element));
             self.sweep = (start,stop,step);
             return Ok(true);
         }
+
 
         return Err(format!("Can sweep only resistors or independent current/voltage sources. Provided kind : {}",element.kind_name()));
 

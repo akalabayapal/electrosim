@@ -12,11 +12,11 @@ impl Graph {
         format!("{}{}", prefix, n) // R1, R2, C1, N1, ... never collides
     }
 
-    pub fn add_node(&mut self) -> (Rc<Node>,String) {
+    pub fn add_node(&mut self) -> Rc<Node> {
         let name = self.next_name('N');
         let node = Rc::new(Node { name:name.clone() , uid_name :Uuid::new_v4().to_string()  , elements: RefCell::new(Vec::new()) });
         self.push_node(Rc::clone(&node));
-        (node,name)
+        node
     }
 
     pub fn set_gnd_node(&mut self, node: &Rc<Node>) { self.gnd_node = Some(Rc::clone(node)); }
@@ -26,7 +26,7 @@ impl Graph {
     pub fn attach<E: Element + 'static>(
         &self,
         element: &Rc<E>,
-        nodes: Vec<&Rc<Node>>,
+        nodes: &[&Rc<Node>],
     ) -> Result<(), AttachError> {
         let dynamic: Rc<dyn Element> = element.clone();
 
