@@ -76,7 +76,7 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value : f64 , replacing_node_uui
 }
 
 
-pub fn chain<E: Element + 'static>(graph : Arc<Graph>, ele : &Rc<E> , value_place : f64 , token_int : usize , working_dir : impl Into<String>, ngspice_exe :impl Into<String> , exec_timeout : Duration) -> Result<DCSweepResult,ErrorStage> {
+pub fn chain<E: Element + 'static + ?Sized>(graph : Arc<Graph>, ele : &Arc<E> , value_place : f64 , token_int : usize , working_dir : impl Into<String>, ngspice_exe :impl Into<String> , exec_timeout : Duration) -> Result<DCSweepResult,ErrorStage> {
 
     /* 
     @Args : 1. string_parts = Vector of string containing the parts that will be combined

@@ -664,7 +664,7 @@ fn valid_vcvs_circuit_passes_validation_and_formats_netlist() {
 
     assert!(run_validation_dc(&g, false).is_ok());
     assert_eq!(
-        e1.netlist_line(Some(&gnd)),
+        e1.netlist_line(Some(&gnd),None),
         format!("{} {} 0 {} 0 4", e1.name(), n_out.name, n_mid.name)
     );
 }
@@ -687,7 +687,7 @@ fn valid_vccs_circuit_passes_validation_and_formats_netlist() {
 
     assert!(run_validation_dc(&g, false).is_ok());
     assert_eq!(
-        g1.netlist_line(Some(&gnd)),
+        g1.netlist_line(Some(&gnd),None),
         format!("{} 0 {} {} 0 0.02", g1.name(), n_out.name, n_in.name)
     );
 }
@@ -720,11 +720,11 @@ fn valid_ccvs_and_cccs_with_currentsensor_pass_validation() {
 
     assert!(run_validation_dc(&g, false).is_ok());
     assert_eq!(
-        h1.netlist_line(Some(&gnd)),
+        h1.netlist_line(Some(&gnd),None),
         format!("{} {} 0 {} 100", h1.name(), n_h.name, vsense.name())
     );
     assert_eq!(
-        f1.netlist_line(Some(&gnd)),
+        f1.netlist_line(Some(&gnd),None),
         format!("{} 0 {} {} 3", f1.name(), n_f.name, vsense.name())
     );
 }
