@@ -19,7 +19,7 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
     // 1. now push the elements one by one into the netlist
     for ele in graph.elements.iter() {
         // push to the save all line also
-        file_buffer.push_str(&&ele.netlist_line(graph.gnd_node.as_ref()));
+        file_buffer.push_str(&&ele.netlist_line(graph.gnd_node.as_ref(),None));
         file_buffer.push('\n');
 
         // also the save lists

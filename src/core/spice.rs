@@ -2,6 +2,7 @@ pub mod compiler;
 pub mod executor;
 pub mod reader;
 pub mod modes;
+pub mod dcsweep_multiproc;
 
 use crate::{
     core::{spice::modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, spice::{

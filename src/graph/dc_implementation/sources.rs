@@ -52,10 +52,14 @@ impl Element for CurrentSource {
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String> {
 
         if raw.contains_key(key) {
-            return Ok(two_terminal(raw, "I-SWEEP")?);
+            return Ok(two_terminal(raw, &self.sweep_interupt().unwrap())?);
             
         }
         return Ok(vec![vec![self.value , -self.value]]);
+    }
+
+    fn sweep_interupt(&self) -> Option<String> {
+        return Some("I-SWEEP".to_string());
     }
 
 }
@@ -132,21 +136,34 @@ impl Element for VCVSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
         let resolve = |n: &Rc<Node>| match gnd {
             Some(g) if Rc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
         };
 
         let nodes: Vec<String> = self.core().nodes.borrow().iter().map(resolve).collect();
-        format!(
+
+        if value.is_none() {
+        return format!(
             "{} {} {} {} {}",
             self.name(),
             nodes.join(" "),
             resolve(&self.dep_node_1),
             resolve(&self.dep_node_2),
             self.multiplier
-        )
+        );
+    }
+
+    return format!("{} {} {} {} {}",
+            self.name(),
+            nodes.join(" "),
+            resolve(&self.dep_node_1),
+            resolve(&self.dep_node_2),
+            value.unwrap()
+        ); 
+
+
     }
 }
 
@@ -195,14 +212,17 @@ impl Element for VCCSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64> ) -> String {
         let resolve = |n: &Rc<Node>| match gnd {
             Some(g) if Rc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
         };
 
         let nodes: Vec<String> = self.core().nodes.borrow().iter().map(resolve).collect();
-        format!(
+
+        if value.is_none() {
+        
+        return format!(
             "{} {} {} {} {}",
             self.name(),
             nodes.join(" "),
@@ -210,6 +230,17 @@ impl Element for VCCSource {
             resolve(&self.dep_node_2),
             self.multiplier
         )
+    }
+
+    return format!(
+            "{} {} {} {} {}",
+            self.name(),
+            nodes.join(" "),
+            resolve(&self.dep_node_1),
+            resolve(&self.dep_node_2),
+            value.unwrap()
+        )
+
     }
 }
 
@@ -254,7 +285,8 @@ impl Element for CCVSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
+
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
                 Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
@@ -262,7 +294,11 @@ impl Element for CCVSource {
             })
             .collect();
 
-        format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier)
+        if value.is_none() {
+        
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier);
+        }
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap());
     }
 }
 
@@ -307,7 +343,7 @@ impl Element for CCCSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64> ) -> String {
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
                 Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
@@ -315,7 +351,11 @@ impl Element for CCCSource {
             })
             .collect();
 
-        format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier)
+        if value.is_none() {
+        
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier);
+        }
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap());
     }
 }
 

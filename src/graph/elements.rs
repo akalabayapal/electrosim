@@ -88,6 +88,8 @@ pub trait Element {
     
     fn is_dependent(&self) -> bool {false}
 
+    fn sweep_interupt(&self) -> Option<String> {return None}
+
     // provided: built from the required ones, like a base-class method . This is checked by the basic_element checker
     fn terminal_count(&self) -> usize { 2 }
 
@@ -100,13 +102,17 @@ pub trait Element {
 
     
     // This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
-    fn netlist_line(&self, gnd: Option<&Rc<Node>>) -> String {
+    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
     let nodes: Vec<String> = self.core().nodes.borrow().iter()
         .map(|n| match gnd {
             Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
             _ => n.name.clone(),
         })
         .collect();
+
+    if !value.is_none() {
+        return format!("{} {} {}", self.name(), nodes.join(" "), value.unwrap());
+    }
     format!("{} {} {}", self.name(), nodes.join(" "), self.value_text())
 }
 

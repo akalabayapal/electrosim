@@ -104,8 +104,6 @@ impl DCSweepResult {
             ));
         }
 
-        println!("{:?}",self.terminal_currents);
-
         if let Some(current) = self.terminal_currents.get(&element.core().uid_name) {
             if current.len() == 1 {
                 if step == 0 || step > self.dc_sweep_values.len() {

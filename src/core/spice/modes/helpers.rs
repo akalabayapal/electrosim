@@ -158,7 +158,7 @@ pub fn handle_current_variable(
     if let Some(ele) = graph.element_by_name(&name_ele) {
         match ele.terminal_currents(raw, key) {
             Ok(curr_vec) => {
-                println!("Ins : {}",ele.uid_name().to_string());
+             
                 terminal_curr.insert(ele.uid_name().to_string(), curr_vec);
             }
             Err(err) => {
