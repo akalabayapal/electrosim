@@ -1,15 +1,8 @@
 // Component level validations
 
-use std::collections::{HashMap, HashSet};
-
-use std::f32::consts::E;
-use std::hash::Hash;
-
 use std::sync::Arc;
 
-use ordered_float::OrderedFloat;
-
-use crate::graph::elements::{ElementType, Graph, Node};
+use crate::graph::elements::{Graph};
 use  crate::validation::validation_return::{BaseReturnValidation, ErrorType};
 
 pub fn validate_gnd_node(graph : &Graph) -> BaseReturnValidation {

@@ -1,12 +1,6 @@
-use std::collections::HashSet;
-
 // Component level validations
 use std::sync::Arc;
-
-use ordered_float::OrderedFloat;
-
-use crate::graph;
-use crate::graph::elements::{Element, ElementCore, ElementType, Graph, Node};
+use crate::graph::elements::{Element, Graph};
 use  crate::validation::validation_return::{BaseReturnValidation, ErrorType};
 
 pub fn validate_basic_ele(ele : &Arc<dyn Element>) -> Vec<BaseReturnValidation>
@@ -16,7 +10,7 @@ pub fn validate_basic_ele(ele : &Arc<dyn Element>) -> Vec<BaseReturnValidation>
 
 
     // make the dispatcher validation for the type check
-    let (neg_allowed,zero_allowed , value_type) =  ele.allow_value();
+    let (neg_allowed,zero_allowed , _) =  ele.allow_value();
 
     // Type checks
     if !neg_allowed && ele.value() < 0.0 {

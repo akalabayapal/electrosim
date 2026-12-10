@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::fmt::format;
 use std::sync::Arc;
 use uuid::Uuid;
 use crate::core::spice::reader::Variable;
-use crate::graph::elements;
 use crate::sync_cell::SyncCell;
 use crate::validation::validation_return::BaseReturnValidation;
 
@@ -190,7 +188,7 @@ impl Graph {
 
 
 
-        if(element.kind() == ElementType::Resistor) {
+        if element.kind() == ElementType::Resistor {
 
             if start <= 0.0 || stop <= 0.0 {
 
@@ -205,7 +203,7 @@ impl Graph {
         }
 
 
-        if (element.is_dependent() == false && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)) {
+        if element.is_dependent() == false && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)  {
             
             self.dc_sweep = Some(Arc::<E>::clone(element));
             self.sweep = (start,stop,step);

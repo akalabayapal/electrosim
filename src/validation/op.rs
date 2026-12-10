@@ -3,7 +3,10 @@ pub mod op_special;
 
 // This runs the complete validation chain for the .op mode of simulation
 
-use crate::{graph::{self, elements::Graph}, validation::{component_validation::{validate_all_elements, validate_basic_ele}, node_validation::{self, validate_node_wiring}, op::op_special::op_specific_validation_checks, validation_return::{BaseReturnValidation, ErrorType}
+use crate::{graph::{ elements::Graph}, 
+validation::{component_validation::{validate_all_elements}, 
+node_validation::{validate_node_wiring}, 
+op::op_special::op_specific_validation_checks, validation_return::{BaseReturnValidation, ErrorType}
 }};
 
 fn has_errors(issues: &[BaseReturnValidation]) -> bool {

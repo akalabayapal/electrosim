@@ -8,21 +8,18 @@ use crate::{
     core::{spice::modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, spice::{
         compiler::compile_spice_op,
         executor::execute_spice_netlist,
-        reader::{Variable, VariableType, fetch_real},
+        reader::{Variable, fetch_real},
     }}, 
-    graph::{self, elements::Graph}, validation::{
-        self, node_validation,
+    graph::{elements::Graph}, validation::{
         op::run_validation_dc,
         validation_return::{
-            BaseReturnValidation,
-            ErrorType::{self, Warning},
+            BaseReturnValidation
         },
     }
 };
 
-use core::{error, fmt, time};
 use std::{
-    cell::RefCell, collections::HashMap, fs, hash::Hash, path::Path, rc::Rc, time::Duration,
+    collections::HashMap, fs, path::Path, time::Duration,
 };
 
 
@@ -62,7 +59,7 @@ fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , c
         let uid = &compiled.compilation_uid.unwrap_or("<not-found>".to_string());
 
             // 1. Now we need to execute the netlist to get .raw file
-        let execute = spice_obj.execute(uid, simulation_timeout).map_err(SimError::SpiceExecutionError)?;
+        let _ = spice_obj.execute(uid, simulation_timeout).map_err(SimError::SpiceExecutionError)?;
 
 
         let parse = match mode {
@@ -86,7 +83,7 @@ fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , c
     
 
         if clean_temp {
-                if let Ok(del) = spice_obj.cleanup(uid) {
+                if let Ok(_) = spice_obj.cleanup(uid) {
                     return Ok(SimResult {
                         warnings: compiled.validation_warnings,
                         is_temp_deleted: true,
@@ -165,12 +162,6 @@ impl Spice {
                 }
             }
         };
-
-        return Err(vec![BaseReturnValidation {
-            error_msg: Some("Please provide a proper operating mode option.".to_string()),
-            is_error: true,
-            error_type: Some(ErrorType::NoValidOperatingFunction),
-        }]);
 
 
     }

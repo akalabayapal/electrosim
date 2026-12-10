@@ -1,12 +1,8 @@
 // Union find implementation in rust
 
 use std::{
-    cell::RefCell,
-    collections::{BTreeMap, HashMap},
-    rc::Rc,
+    collections::{BTreeMap}
 };
-
-use crate::graph::elements::Node;
 
 // Stores the nodes connected rn in union
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

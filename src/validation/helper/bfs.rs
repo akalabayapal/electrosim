@@ -1,4 +1,4 @@
-use crate::{graph::elements::{DcBehavior, ElementType, Graph, Node}, validation::validation_return::{BaseReturnValidation, ErrorType}};
+use crate::{graph::elements::{DcBehavior, Graph, Node}};
 use std::{collections::{HashSet, VecDeque}, sync::Arc};
 
 pub fn bfs_graph(graph: &Graph, root_node: &Arc<Node>) -> HashSet<String> {
