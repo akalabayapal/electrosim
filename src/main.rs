@@ -9,6 +9,7 @@ pub mod sync_cell;
 mod validation;
 
 use std::collections::HashMap;
+use std::fmt::{self, Formatter, write};
 use std::hash::Hash;
 use std::thread::{self, JoinHandle};
 use std::{prelude::v1, sync::Arc, time::Duration};
@@ -40,6 +41,13 @@ struct ThreadReturn {
     errors_num : u16,
     done : u16,
     total : u16
+}
+
+impl fmt::Display for ThreadReturn 
+{
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> { 
+        write!(f,"ThreadResult(Errors = {} , Completed = {} , Total = {})",self.errors_num , self.done , self.total)
+     }
 }
 
 impl ThreadConfig {
@@ -108,7 +116,6 @@ fn thread_evoke(thconfig: &ThreadConfig,starting_val: f64,step: f64,total_th: f6
     return ThreadReturn { result_vec: res_map, errors : err_map , errors_num: total - done, done: done, total: total};
 }
 
-
 fn thread_launcher(thconfig: &ThreadConfig,starting_val: f64,step: f64,total_th: f64,k: f64,th_number: f64) -> JoinHandle<ThreadReturn>{
 
     // Launches a thread for the dedicated work and returns a handle for the thread.
@@ -141,7 +148,6 @@ fn main() {
     gh.register_dc_sweep(&v, 0.0, 10.0, 1.0);
 
     let agh = Arc::new(gh);
-    let ele_c = Arc::clone(&v);
 
     let cfg = ThreadConfig::new(
         &agh,
@@ -154,7 +160,16 @@ fn main() {
 
     let th = thread_launcher(&cfg, 0.0, 10.0, 2.0, 10.0, 1.0);
     //let th2 = thread_launcher(&cfg, 0.0, 10.0, 2.0, 100.0, 2.0);
+
     println!("Started workers to do work");
+
     let res = th.join();
+
+    if(res.is_err()) { println!("Failed to obtain data from thread"); }
+
+    else {
+         println!("{}",res.unwrap());
+    }
+   
     
 }
