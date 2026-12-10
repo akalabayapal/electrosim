@@ -66,13 +66,14 @@ impl DCSweepResult {
             terminal_currents: terminal_curr,
             dc_sweep_values: dc_sweep_axis_val,
             gnd_uid: gnd.uid_name.clone(),
-            compile_uid,
+            compile_uid
         })
     }
 }
 
 // public query API
 impl DCSweepResult {
+
     pub fn get_node_voltage(&self, node: &Arc<Node>, step: usize) -> Result<f64, QueryError> {
         if let Some(voltages) = self.node_voltages.get(&node.uid_name) {
             if step == 0 || step > voltages.len() {
@@ -90,12 +91,7 @@ impl DCSweepResult {
         )))
     }
 
-    pub fn get_terminal_current<E: Element + 'static>(
-        &self,
-        element: &Arc<E>,
-        terminal_index: usize,
-        step: usize,
-    ) -> Result<f64, QueryError> {
+    pub fn get_terminal_current<E: Element + 'static>(&self,element: &Arc<E>,terminal_index: usize,step: usize) -> Result<f64, QueryError> {
 
  
         if terminal_index == 0 {

@@ -38,6 +38,7 @@ pub struct SimResult {
 pub enum SimOut {
     Op(OpResult),
     DcSweep(DCSweepResult),
+    DcSweepMP(DCSweepResult)
 }
 
 // Stores the config for the spice
@@ -49,6 +50,25 @@ pub struct Spice {
 pub enum SpiceCompilationMode {
     OP,
     DCSweep,
+}
+
+
+
+fn simulate_multiproc_dc_sweep(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , clean_temp : bool ,) -> Result<bool, SimError> {
+
+    // Specifically used for sweeping elements using multiproc chain
+    /*
+        0. TODO : Add verification to all stages (later)
+        1. Launch threads and get back proper analysis results.
+        2. Merge them in a DCSweepResult.
+     */
+
+
+
+
+
+    // DUMMY
+    return Ok(true);
 }
 
 fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , clean_temp : bool , mode : &SpiceCompilationMode) -> Result<SimResult, SimError>{

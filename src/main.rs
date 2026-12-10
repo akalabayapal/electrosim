@@ -37,27 +37,12 @@ fn main() {
 
     let agh = Arc::new(gh);
 
-    let cfg = ThreadConfig::new(
-        &agh,
-        "Spice64/bin/ngspice_con.exe",
-        "temp",
-        Duration::from_secs(4),
-        &v,
-    );
+  
 
 
-    let th = thread_launcher(&cfg, 0.0, 10.0, 10.0, 1.0);
+    //let th: _DCSweepReport = thread_scheduler(&cfg, 0.0, 9.0, 4, 1.0);
     //let th2 = thread_launcher(&cfg, 0.0, 10.0, 2.0, 100.0, 2.0);
-
-    println!("Started workers to do work");
-
-    let res = th.join();
-
-    if res.is_err() { println!("Failed to obtain data from thread"); }
-
-    else {
-         println!("{}",res.unwrap());
-    }
-   
+    
+    //println!("Got : {} step values",th.reports.borrow().len());
     
 }

@@ -1,51 +1,36 @@
-use core::fmt;
-use std::{collections::HashMap, fmt::Formatter, sync::Arc, thread::{self, JoinHandle}, time::Duration};
+use core::{fmt, num};
+use std::{
+    cmp::min,
+    collections::HashMap,
+    fmt::{Error, Formatter},
+    fs,
+    path::Path,
+    sync::Arc,
+    thread::{self, JoinHandle},
+    time::Duration,
+};
 
-use crate::{core::spice::{dcsweep_multiproc::chain::{ErrorStage, chain}, modes::dc_sweep_mode::DCSweepResult}, graph::elements::{Element, Graph}};
+use parking_lot::RwLock;
+use uuid::Uuid;
 
-#[derive(Clone)]
-pub struct ThreadConfig {
-    ngspice_exe: String,
-    working_dir: String,
-    exec_timeout: Duration,
-    graph_pointer: Arc<Graph>,
-    ele: Arc<dyn Element>,
-}
+use crate::{
+    core::spice::{
+        dcsweep_multiproc::{_DCSweepReport, SweepCompletionErr, ThreadConfig, ThreadReturn, chain::{ErrorStage, chain}}, modes::{dc_sweep_mode::DCSweepResult, helpers::SimError},
+    }, graph::elements::{Element, Graph}, sync_cell::SyncCell,
+};
 
-pub struct ThreadReturn {
-    result_vec : HashMap<u16,DCSweepResult>,
-    errors : HashMap<u16,ErrorStage>,
-    errors_num : u16,
-    done : u16,
-    total : u16
-}
 
-impl fmt::Display for ThreadReturn 
-{
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), std::fmt::Error> { 
-        write!(f,"ThreadResult(Errors = {} , Completed = {} , Total = {})",self.errors_num , self.done , self.total)
-     }
-}
 
-impl ThreadConfig {
-    pub fn new<E: Element + 'static>(
-        graph: &Arc<Graph>,
-        ngspice_exe_path: impl Into<String>,
-        temp_working_dir: impl Into<String>,
-        timeout: Duration,
-        element: &Arc<E>,
-    ) -> Self {
-        return Self {
-            ngspice_exe: ngspice_exe_path.into(),
-            working_dir: temp_working_dir.into(),
-            exec_timeout: timeout,
-            graph_pointer: Arc::clone(&graph),
-            ele: Arc::clone(element) as Arc<dyn Element>,
-        };
-    }
-}
 
-fn thread_evoke(thconfig: &ThreadConfig,starting_val: f64,step: f64,k: f64,th_number: f64) -> ThreadReturn {
+fn thread_evoke(
+    thconfig: &ThreadConfig,
+    start_val: f64,
+    stop_val: f64,
+    step: f64,
+    base_num: u64, // base num to calc hashmap key
+    th_number: u64,
+    res_map: Arc<SyncCell<HashMap<u64, DCSweepResult>>>,
+) -> ThreadReturn {
     /*
 
     @Args : 1. total_th = Total number of threads
@@ -53,53 +38,186 @@ fn thread_evoke(thconfig: &ThreadConfig,starting_val: f64,step: f64,k: f64,th_nu
             3. th_number = the number of this thread
      */
 
-    let mut start = k * (th_number - 1.0) * step + starting_val; // this gives the starting value of the processing element
-    let stop = start + k * step;
+    // make a sub dir inside the temp folder to track this thread content
+    // working_dir/uid_T<no>/
+    let wdir = Path::new(&thconfig.working_dir)
+        .join(thconfig.thread_identifier.to_string() + "_T" + &th_number.to_string());
+    fs::create_dir(wdir.clone());
 
-    let mut res_map = HashMap::new();
+    let mut start = start_val; // this gives the starting value of the processing element
+    let stop = stop_val;
+
     let mut err_map = HashMap::new();
 
-    let mut done : u16 = 0;
+    let mut done: u64 = 0;
     let mut total = 0;
 
     while start < stop {
-
-
         let handle = chain(
             &thconfig.graph_pointer,
             &thconfig.ele, // element we are sweeping
-            start,                       
-            thconfig.working_dir.clone(), // the working dir
+            start,
+            wdir.to_string_lossy(),       // the working dir
             thconfig.ngspice_exe.clone(), // exe
             thconfig.exec_timeout,
         ); // simulation timeout
 
         if handle.is_err() {
-            err_map.insert(total, handle.err().unwrap());
-        } 
-        
-        else {
-
+            err_map.insert(base_num + total, handle.err().unwrap());
+        } else {
             done += 1;
-            res_map.insert(total, handle.unwrap());
+            res_map
+                .borrow_mut()
+                .insert(base_num + total, handle.unwrap());
+
+            // println!("Report insterted at : {}",base_num + total);
         }
 
         start += step;
         total += 1;
-
     }
 
-    return ThreadReturn { result_vec: res_map, errors : err_map , errors_num: total - done, done: done, total: total};
+    return ThreadReturn {
+        errors: err_map,
+        errors_num: total - done,
+        done: done,
+        total: total,
+        used_wdir: wdir.to_string_lossy().to_string(),
+    };
 }
 
-pub fn thread_launcher(thconfig: &ThreadConfig,starting_val: f64,step: f64,k: f64,th_number: f64) -> JoinHandle<ThreadReturn>{
-
+fn thread_launcher(
+    thconfig: &ThreadConfig,
+    base_num: u64,
+    starting_val: f64,
+    stop_val: f64,
+    step: f64,
+    th_number: u64,
+    res_vector: &Arc<SyncCell<HashMap<u64, DCSweepResult>>>,
+) -> JoinHandle<ThreadReturn> {
     // Launches a thread for the dedicated work and returns a handle for the thread.
     // this needs tobe handled later
-
     let th_cfg = thconfig.clone();
+    let res_v = Arc::clone(res_vector);
 
     // return handle
-    thread::spawn(move || thread_evoke(&th_cfg, starting_val , step, k , th_number ))
+    thread::spawn(move || {
+        thread_evoke(
+            &th_cfg,
+            starting_val,
+            stop_val,
+            step,
+            base_num,
+            base_num,
+            res_v,
+        )
+    })
+}
 
+pub fn thread_scheduler(
+    thconfig: &ThreadConfig,
+    starting_val: f64,
+    stop_val: f64,
+    k_max: u64,
+    step: f64,
+) -> _DCSweepReport {
+    // Accumualators
+    let mut threads: Vec<JoinHandle<ThreadReturn>> = Vec::new();
+    let mut failed_threads: u64 = 0;
+
+    let mut fails: u64 = 0;
+    let mut total_ran: u64 = 0;
+
+    let mut fail_reasons: HashMap<u64, ErrorStage> = HashMap::new();
+
+    let mut no_th = 0;
+    let mut start_point = starting_val;
+    let mut total_l = 0;
+
+    let result_storage = Arc::new(SyncCell::new(HashMap::<u64, DCSweepResult>::new()));
+
+    while (start_point < stop_val) {
+        let num_launch = min(k_max, ((stop_val - start_point) / step) as u64);
+
+        // println!("Launched {} on a thread...base : {}",num_launch,total_l);
+
+        // num_launch is no of items to be processed
+        threads.push(thread_launcher(
+            thconfig,
+            total_l,
+            start_point,
+            start_point + num_launch as f64 * step,
+            step,
+            no_th,
+            &result_storage,
+        ));
+
+        no_th += 1; // change th no
+
+        start_point = start_point + step * (num_launch as f64);
+        total_l += num_launch;
+    }
+
+    for handle in threads {
+        let res = handle.join();
+
+        // check for failure
+        if (res.is_err()) {
+            failed_threads += 1;
+
+            if (thconfig.terminate_on_run_fail) {
+                return _DCSweepReport {
+                    threads_launched: no_th,
+                    failed_threads: failed_threads,
+                    total_op_analysis: total_ran,
+                    failed_op_analysis: fails,
+
+                    fail_err: fail_reasons,
+                    reports: result_storage,
+                    early_exit_on_err : Some(SweepCompletionErr::ThreadOpFailed)
+                };
+            }
+            continue;
+        }
+
+        // the return
+        let thread_ret = res.unwrap();
+
+        // println!("{}",thread_ret);
+
+        // accumulate fails and total runs
+        fails += thread_ret.errors_num;
+
+        if(fails > 0) {
+
+            return _DCSweepReport {
+                    threads_launched: no_th,
+                    failed_threads: failed_threads,
+                    total_op_analysis: total_ran,
+                    failed_op_analysis: fails,
+
+                    fail_err: fail_reasons,
+                    reports: result_storage,
+                    early_exit_on_err : Some(SweepCompletionErr::RunOpFailed)
+                };
+
+        }
+
+        total_ran += thread_ret.total;
+        // add fails also
+        fail_reasons.extend(thread_ret.errors);
+
+        // now make
+    }
+
+    _DCSweepReport {
+        threads_launched: no_th,
+        failed_threads: failed_threads,
+        total_op_analysis: total_ran,
+        failed_op_analysis: fails,
+
+        fail_err: fail_reasons,
+        reports: result_storage,
+        early_exit_on_err : None
+    }
 }
