@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 ordered-float = "5.5.1"
+parking_lot = "0.12"
 uuid = { version = "1.29", features = ["v4"] }
