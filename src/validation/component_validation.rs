@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 // Component level validations
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ordered_float::OrderedFloat;
 
@@ -9,7 +9,7 @@ use crate::graph;
 use crate::graph::elements::{Element, ElementCore, ElementType, Graph, Node};
 use  crate::validation::validation_return::{BaseReturnValidation, ErrorType};
 
-pub fn validate_basic_ele(ele : &Rc<dyn Element>) -> Vec<BaseReturnValidation>
+pub fn validate_basic_ele(ele : &Arc<dyn Element>) -> Vec<BaseReturnValidation>
 {
 
     let mut issues: Vec<BaseReturnValidation> = Vec::new(); 

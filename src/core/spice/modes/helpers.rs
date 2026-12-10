@@ -1,5 +1,5 @@
 use core::fmt;
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     core::spice::reader::Variable,
@@ -61,7 +61,7 @@ pub fn parse_current_name(inp: &String) -> Option<String> {
     None
 }
 
-pub fn resolve_node<'a>(graph: &'a Graph, key: &str) -> Result<&'a Rc<Node>, SimError> {
+pub fn resolve_node<'a>(graph: &'a Graph, key: &str) -> Result<&'a Arc<Node>, SimError> {
     if key == "0" {
         if let Some(gnd) = &graph.gnd_node {
             return Ok(gnd);

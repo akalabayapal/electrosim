@@ -1,18 +1,18 @@
 use crate::{graph::elements::{DcBehavior, ElementType, Graph, Node}, validation::validation_return::{BaseReturnValidation, ErrorType}};
-use std::{collections::{HashSet, VecDeque}, rc::Rc};
+use std::{collections::{HashSet, VecDeque}, sync::Arc};
 
-pub fn bfs_graph(graph: &Graph, root_node: &Rc<Node>) -> HashSet<String> {
+pub fn bfs_graph(graph: &Graph, root_node: &Arc<Node>) -> HashSet<String> {
    
    // Borrow the elements of the node
 
    // Create a queue
-   let mut queue: VecDeque<Rc<Node>> = VecDeque::new();
+   let mut queue: VecDeque<Arc<Node>> = VecDeque::new();
 
    // visited set
    let mut visited: HashSet<String> = HashSet::new();
 
    // add the inital node to the queue
-   queue.push_back(Rc::clone(root_node));
+   queue.push_back(Arc::clone(root_node));
    visited.insert(root_node.name.clone());
 
    while !queue.is_empty() {
@@ -32,7 +32,7 @@ pub fn bfs_graph(graph: &Graph, root_node: &Rc<Node>) -> HashSet<String> {
             for node_connected in element.core().nodes.borrow().iter(){
                 if !visited.contains(&node_connected.name) {
 
-                    queue.push_back(Rc::clone(node_connected));
+                    queue.push_back(Arc::clone(node_connected));
 
                     // Instantly make the node visited...
                     visited.insert(node_connected.name.clone());

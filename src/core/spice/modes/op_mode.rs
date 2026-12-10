@@ -1,4 +1,4 @@
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     core::{
@@ -65,7 +65,7 @@ impl OpResult {
 }
 
 impl OpResult {
-    pub fn get_node_voltage(&self, node: &Rc<Node>) -> Result<f64, QueryError> {
+    pub fn get_node_voltage(&self, node: &Arc<Node>) -> Result<f64, QueryError> {
         if let Some(voltages) = self.node_voltages.get(&node.uid_name) {
             return Ok(voltages[0]);
         }
@@ -78,7 +78,7 @@ impl OpResult {
 
   pub fn get_terminal_current<E: Element + 'static>(
         &self,
-        element: &Rc<E>,
+        element: &Arc<E>,
         terminal_index: usize,
     ) -> Result<f64, QueryError> {
         if terminal_index == 0 {

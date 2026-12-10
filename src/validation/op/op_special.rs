@@ -5,12 +5,12 @@
 use crate::{core::spice::reader::Variable, graph::elements::{DcBehavior, ElementType, Graph, Node}, validation::{helper::union_find, node_validation, validation_return::{BaseReturnValidation, ErrorType::{self, WiringIssue}}}};
 use crate::validation::helper::{bfs::bfs_graph , union_find::Union};
 
-use std::{collections::{HashMap, HashSet, VecDeque}, rc::Rc};
+use std::{collections::{HashMap, HashSet, VecDeque}, sync::Arc};
 
 // === Following functions groups the islands into one proper message making error more corherent
 
 
-fn islands(unreached: &[Rc<Node>]) -> Vec<Vec<Rc<Node>>> {
+fn islands(unreached: &[Arc<Node>]) -> Vec<Vec<Arc<Node>>> {
 
     // Groups the unreached nodes by running bfs with respect to it
 
@@ -23,18 +23,18 @@ fn islands(unreached: &[Rc<Node>]) -> Vec<Vec<Rc<Node>>> {
         if !seen.insert(start.name.clone()) { continue; } // Ensures same node is not run twice
 
         // group holds the list of nodes associated with this . Basically the bfs path wrt to 'start' element.
-        let mut group = vec![Rc::clone(start)];
+        let mut group = vec![Arc::clone(start)];
 
         // Classic Queue for the BFS running
-        let mut queue = VecDeque::from([Rc::clone(start)]);
+        let mut queue = VecDeque::from([Arc::clone(start)]);
 
         // BFS logic
         while let Some(node) = queue.pop_front() {
             for e in node.elements.borrow().iter() {
                 for next in e.core().nodes.borrow().iter() {
                     if in_set.contains(&next.name) && seen.insert(next.name.clone()) {
-                        group.push(Rc::clone(next));
-                        queue.push_back(Rc::clone(next));
+                        group.push(Arc::clone(next));
+                        queue.push_back(Arc::clone(next));
                     }
                 }
             }
@@ -50,7 +50,7 @@ fn islands(unreached: &[Rc<Node>]) -> Vec<Vec<Rc<Node>>> {
 
 // Describer function gives out the actual error message...
 
-fn describe_island(island: &[Rc<Node>]) -> BaseReturnValidation {
+fn describe_island(island: &[Arc<Node>]) -> BaseReturnValidation {
     let inside: HashSet<&str> = island.iter().map(|n| n.name.as_str()).collect();
 
     let node_subject = if island.len() == 1 {
@@ -161,7 +161,7 @@ pub fn validate_node_gnd_connection(graph: &Graph) -> Vec<BaseReturnValidation> 
 
     let visited = bfs_graph(graph, root_node);
 
-    let mut un_reached : Vec<Rc<Node>> = Vec::new();
+    let mut un_reached : Vec<Arc<Node>> = Vec::new();
 
 
     for node in graph.nodes.iter() {
@@ -170,7 +170,7 @@ pub fn validate_node_gnd_connection(graph: &Graph) -> Vec<BaseReturnValidation> 
         }
         if node.elements.borrow().is_empty() {continue;}
 
-        un_reached.push(Rc::clone(node));
+        un_reached.push(Arc::clone(node));
 
     }
 

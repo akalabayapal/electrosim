@@ -1,10 +1,10 @@
-use std::cell::{Ref, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt::format;
-use std::rc::Rc;
+use std::sync::Arc;
 use uuid::Uuid;
 use crate::core::spice::reader::Variable;
 use crate::graph::elements;
+use crate::sync_cell::SyncCell;
 use crate::validation::validation_return::BaseReturnValidation;
 
 
@@ -31,7 +31,7 @@ pub enum DcBehavior {
 // ========================= This is the base element struct ===============================
 pub struct ElementCore {
     pub name: String,
-    pub nodes: RefCell<Vec<Rc<Node>>>, // terminal order = attach order . Nodes connected to element
+    pub nodes: SyncCell<Vec<Arc<Node>>>, // terminal order = attach order . Nodes connected to element
     pub uid_name: String
 }
 
@@ -40,7 +40,7 @@ impl ElementCore {
         ElementCore {
             name,
             uid_name: Uuid::new_v4().to_string(),
-            nodes: RefCell::new(Vec::new()),
+            nodes: SyncCell::new(Vec::new()),
         }
     }
 }
@@ -49,7 +49,7 @@ impl ElementCore {
 
 pub struct Node {
     pub name: String,
-    pub elements: RefCell<Vec<Rc<dyn Element>>>,
+    pub elements: SyncCell<Vec<Arc<dyn Element>>>,
     pub uid_name : String // Unique name 
 }
 
@@ -60,7 +60,7 @@ pub enum ValueType {
 }
 
 
-pub trait Element {
+pub trait Element : Send + Sync {
     // required: each element type must say these things about itself
 
     fn core(&self) -> &ElementCore; // Base element handler , containing the name and node
@@ -102,10 +102,10 @@ pub trait Element {
 
     
     // This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
-    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
     let nodes: Vec<String> = self.core().nodes.borrow().iter()
         .map(|n| match gnd {
-            Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
+            Some(g) if Arc::ptr_eq(g, n) => "0".to_string(),
             _ => n.name.clone(),
         })
         .collect();
@@ -129,14 +129,14 @@ pub enum AttachError {
 
 pub struct Graph {
     pub name : String,
-    pub elements: Vec<Rc<dyn Element>>,
+    pub elements: Vec<Arc<dyn Element>>,
     elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
     node_names : HashSet<String>, // For O(1) look-ups for the node elements
     current_holding_ele :HashSet<String>, // Contains name of elements that has there own current
-    pub nodes: Vec<Rc<Node>>,
-    pub gnd_node: Option<Rc<Node>>,
+    pub nodes: Vec<Arc<Node>>,
+    pub gnd_node: Option<Arc<Node>>,
     pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
-    dc_sweep : Option<Rc<dyn Element>>,
+    dc_sweep : Option<Arc<dyn Element>>,
     sweep : (f64,f64,f64)
 }
 
@@ -157,7 +157,7 @@ impl Graph {
          }
     }
 
-    pub fn register_dc_sweep<E: Element + 'static>(&mut self,element : &Rc<E> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
+    pub fn register_dc_sweep<E: Element + 'static>(&mut self,element : &Arc<E> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
 
         if !self.dc_sweep.is_none() {
             return Err(format!("Already registered sweep with respect to element : {} ({})",
@@ -198,7 +198,7 @@ impl Graph {
 
             } 
 
-            self.dc_sweep = Some(Rc::<E>::clone(element));
+            self.dc_sweep = Some(Arc::<E>::clone(element));
             self.sweep = (start,stop,step);
             return Ok(true);
 
@@ -207,7 +207,7 @@ impl Graph {
 
         if (element.is_dependent() == false && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)) {
             
-            self.dc_sweep = Some(Rc::<E>::clone(element));
+            self.dc_sweep = Some(Arc::<E>::clone(element));
             self.sweep = (start,stop,step);
             return Ok(true);
         }
@@ -217,15 +217,15 @@ impl Graph {
 
     }
 
-    pub fn get_sweep(&self) -> Option<(Rc<dyn Element> , f64 , f64 , f64)> {
+    pub fn get_sweep(&self) -> Option<(Arc<dyn Element> , f64 , f64 , f64)> {
         if self.dc_sweep.is_none() {
             return None;
         }
 
-        return Some((Rc::clone(self.dc_sweep.as_ref().unwrap()),self.sweep.0,self.sweep.1,self.sweep.2));
+        return Some((Arc::clone(self.dc_sweep.as_ref().unwrap()),self.sweep.0,self.sweep.1,self.sweep.2));
     }
 
-    pub fn push_element(&mut self, e: Rc<dyn Element>) {
+    pub fn push_element(&mut self, e: Arc<dyn Element>) {
         self.elements_index.insert(e.name().to_string(), self.elements.len());
 
         if !e.current_dependent_on_raw(){
@@ -234,7 +234,7 @@ impl Graph {
         self.elements.push(e);
     }
 
-    pub fn element_by_name(&self, name: &str) -> Option<&Rc<dyn Element>> {
+    pub fn element_by_name(&self, name: &str) -> Option<&Arc<dyn Element>> {
         return self.elements_index.get(name).map(|&i| &self.elements[i]);
     }
 
@@ -242,7 +242,7 @@ impl Graph {
         return &self.current_holding_ele;
     }
 
-    pub fn push_node(&mut self , e : Rc<Node>) {
+    pub fn push_node(&mut self , e : Arc<Node>) {
 
         self.node_names.insert(e.uid_name.to_string());
         self.nodes.push(e);  

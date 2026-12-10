@@ -1,4 +1,4 @@
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     core::{
@@ -73,7 +73,7 @@ impl DCSweepResult {
 
 // public query API
 impl DCSweepResult {
-    pub fn get_node_voltage(&self, node: &Rc<Node>, step: usize) -> Result<f64, QueryError> {
+    pub fn get_node_voltage(&self, node: &Arc<Node>, step: usize) -> Result<f64, QueryError> {
         if let Some(voltages) = self.node_voltages.get(&node.uid_name) {
             if step == 0 || step > voltages.len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
@@ -92,7 +92,7 @@ impl DCSweepResult {
 
     pub fn get_terminal_current<E: Element + 'static>(
         &self,
-        element: &Rc<E>,
+        element: &Arc<E>,
         terminal_index: usize,
         step: usize,
     ) -> Result<f64, QueryError> {

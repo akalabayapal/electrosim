@@ -1,7 +1,7 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
-use crate::graph::elements::*;
+use crate::{graph::elements::*, sync_cell::SyncCell};
 
 impl Graph {
     
@@ -12,23 +12,23 @@ impl Graph {
         format!("{}{}", prefix, n) // R1, R2, C1, N1, ... never collides
     }
 
-    pub fn add_node(&mut self) -> Rc<Node> {
+    pub fn add_node(&mut self) -> Arc<Node> {
         let name = self.next_name('N');
-        let node = Rc::new(Node { name:name.clone() , uid_name :Uuid::new_v4().to_string()  , elements: RefCell::new(Vec::new()) });
-        self.push_node(Rc::clone(&node));
+        let node = Arc::new(Node { name:name.clone() , uid_name :Uuid::new_v4().to_string()  , elements: SyncCell::new(Vec::new()) });
+        self.push_node(Arc::clone(&node));
         node
     }
 
-    pub fn set_gnd_node(&mut self, node: &Rc<Node>) { self.gnd_node = Some(Rc::clone(node)); }
+    pub fn set_gnd_node(&mut self, node: &Arc<Node>) { self.gnd_node = Some(Arc::clone(node)); }
 
-    /// Generic on purpose: `&Rc<Resistor>` does not coerce to `&Rc<dyn Element>`,
+    /// Generic on purpose: `&Arc<Resistor>` does not coerce to `&Arc<dyn Element>`,
     /// but a generic parameter accepts every element type.
     pub fn attach<E: Element + 'static>(
         &self,
-        element: &Rc<E>,
-        nodes: &[&Rc<Node>],
+        element: &Arc<E>,
+        nodes: &[&Arc<Node>],
     ) -> Result<(), AttachError> {
-        let dynamic: Rc<dyn Element> = element.clone();
+        let dynamic: Arc<dyn Element> = element.clone();
 
         if !dynamic.core().nodes.borrow().is_empty() {
             return Err(AttachError::AlreadyAttached);
@@ -39,7 +39,7 @@ impl Graph {
         }
         for i in 0..nodes.len() {
             for j in (i + 1)..nodes.len() {
-                if Rc::ptr_eq(nodes[i], nodes[j]) {
+                if Arc::ptr_eq(nodes[i], nodes[j]) {
                     return Err(AttachError::DuplicateNode);
                 }
             }
@@ -47,8 +47,8 @@ impl Graph {
 
         // all checks passed: only now change anything
         for node in nodes {
-            dynamic.core().nodes.borrow_mut().push(Rc::clone(node));
-            node.elements.borrow_mut().push(Rc::clone(&dynamic));
+            dynamic.core().nodes.borrow_mut().push(Arc::clone(node));
+            node.elements.borrow_mut().push(Arc::clone(&dynamic));
         }
         Ok(())
     }

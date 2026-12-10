@@ -1,8 +1,7 @@
 // Implementations of RLC in electrosim
 
 use std::{
-    collections::HashMap,
-    rc::Rc
+    collections::HashMap, sync::Arc
     };
 
 use crate::{
@@ -116,17 +115,18 @@ impl Element for Inductor {
 // Impl them in graph function
 
 impl Graph {
-    pub fn add_resistor(&mut self, value: f64) -> Rc<Resistor> {
+    pub fn add_resistor(&mut self, value: f64) -> Arc<Resistor> {
         let name = self.next_name('R');
-        let r = Rc::new(Resistor { core: ElementCore::new(name.clone()), value : value });
+        let r = Arc::new(Resistor { core: ElementCore::new(name.clone()), value : value });
     
         self.push_element(r.clone());
+
         r
     }
 
-    pub fn add_capacitor(&mut self, value: f64) -> Rc<Capacitor> {
+    pub fn add_capacitor(&mut self, value: f64) -> Arc<Capacitor> {
         let name =  self.next_name('C');
-        let c = Rc::new(Capacitor { core:ElementCore::new(name.clone()),  value :value });
+        let c = Arc::new(Capacitor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(c.clone());
 
         println!("Probe : {:?} Value : {}" , c.probes() ,c.value);
@@ -134,9 +134,9 @@ impl Graph {
         c
     }
 
-    pub fn add_inductor(&mut self, value: f64) -> Rc<Inductor> {
+    pub fn add_inductor(&mut self, value: f64) -> Arc<Inductor> {
         let name =  self.next_name('L');
-        let i = Rc::new(Inductor { core:ElementCore::new(name.clone()),  value :value });
+        let i = Arc::new(Inductor { core:ElementCore::new(name.clone()),  value :value });
         self.push_element(i.clone());
         i
     }

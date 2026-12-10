@@ -1,4 +1,4 @@
-use std::{collections::HashMap, ptr, rc::Rc};
+use std::{collections::HashMap, ptr, sync::Arc};
 
 use crate::{core::spice::reader::Variable, graph::elements::{DcBehavior, Element, ElementCore, ElementType, Graph, Node, ValueType}, validation::validation_return::{BaseReturnValidation, ErrorType}};
 
@@ -22,13 +22,13 @@ pub struct VoltageSource { core: ElementCore, value: f64 }
 pub struct CurrentSource { core: ElementCore, value: f64 }
 
 // Dependent Voltage sources
-pub struct VCVSource {core : ElementCore ,dep_node_1 : Rc<Node> , dep_node_2 : Rc<Node> , multiplier : f64  }
-pub struct VCCSource {core : ElementCore , dep_node_1: Rc<Node> , dep_node_2 : Rc<Node> , multiplier : f64  }
+pub struct VCVSource {core : ElementCore ,dep_node_1 : Arc<Node> , dep_node_2 : Arc<Node> , multiplier : f64  }
+pub struct VCCSource {core : ElementCore , dep_node_1: Arc<Node> , dep_node_2 : Arc<Node> , multiplier : f64  }
 
 
 // Current dependent Sources
-pub struct CCVSource {core : ElementCore ,controlling_current_sensor : Rc<VoltageSource> ,multiplier : f64 }
-pub struct CCCSource {core : ElementCore ,controlling_current_sensor : Rc<VoltageSource> ,multiplier : f64 }
+pub struct CCVSource {core : ElementCore ,controlling_current_sensor : Arc<VoltageSource> ,multiplier : f64 }
+pub struct CCCSource {core : ElementCore ,controlling_current_sensor : Arc<VoltageSource> ,multiplier : f64 }
 
 
 impl Element for CurrentSource {
@@ -136,9 +136,9 @@ impl Element for VCVSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
-        let resolve = |n: &Rc<Node>| match gnd {
-            Some(g) if Rc::ptr_eq(n, g) => "0".to_string(),
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
+        let resolve = |n: &Arc<Node>| match gnd {
+            Some(g) if Arc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
         };
 
@@ -212,9 +212,9 @@ impl Element for VCCSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64> ) -> String {
-        let resolve = |n: &Rc<Node>| match gnd {
-            Some(g) if Rc::ptr_eq(n, g) => "0".to_string(),
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64> ) -> String {
+        let resolve = |n: &Arc<Node>| match gnd {
+            Some(g) if Arc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
         };
 
@@ -262,8 +262,8 @@ impl Element for CCVSource {
             .element_by_name(self.controlling_current_sensor.name())
             .is_some_and(|ele| {
                 ptr::addr_eq(
-                    Rc::as_ptr(ele) as *const (),
-                    Rc::as_ptr(&self.controlling_current_sensor) as *const (),
+                    Arc::as_ptr(ele) as *const (),
+                    Arc::as_ptr(&self.controlling_current_sensor) as *const (),
                 )
             });
 
@@ -285,11 +285,11 @@ impl Element for CCVSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64>) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
 
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
-                Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
+                Some(g) if Arc::ptr_eq(g, n) => "0".to_string(),
                 _ => n.name.clone(),
             })
             .collect();
@@ -320,8 +320,8 @@ impl Element for CCCSource {
             .element_by_name(self.controlling_current_sensor.name())
             .is_some_and(|ele| {
                 ptr::addr_eq(
-                    Rc::as_ptr(ele) as *const (),
-                    Rc::as_ptr(&self.controlling_current_sensor) as *const (),
+                    Arc::as_ptr(ele) as *const (),
+                    Arc::as_ptr(&self.controlling_current_sensor) as *const (),
                 )
             });
 
@@ -343,10 +343,10 @@ impl Element for CCCSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Rc<Node>> , value : Option<f64> ) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64> ) -> String {
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
-                Some(g) if Rc::ptr_eq(g, n) => "0".to_string(),
+                Some(g) if Arc::ptr_eq(g, n) => "0".to_string(),
                 _ => n.name.clone(),
             })
             .collect();
@@ -364,30 +364,30 @@ impl Element for CCCSource {
 impl Graph {
 
 
-    pub fn add_isource(&mut self, value: f64) -> Rc<CurrentSource> {
+    pub fn add_isource(&mut self, value: f64) -> Arc<CurrentSource> {
         let name = self.next_name('I');
-        let i = Rc::new(CurrentSource { core: ElementCore::new(name.clone()), value:value });
+        let i = Arc::new(CurrentSource { core: ElementCore::new(name.clone()), value:value });
         self.push_element(i.clone());
 
         i
     }
 
-    pub fn add_vsource(&mut self, value: f64) -> Rc<VoltageSource> {
+    pub fn add_vsource(&mut self, value: f64) -> Arc<VoltageSource> {
         let name = self.next_name('V');
-        let v = Rc::new(VoltageSource { core: ElementCore::new(name.clone()), value:value });
+        let v = Arc::new(VoltageSource { core: ElementCore::new(name.clone()), value:value });
         self.push_element(v.clone());
 
         v
     }
 
     // dependent source
-    pub fn add_vcvsource(&mut self,controlling_node_1 : &Rc<Node> , controlling_node_2 : &Rc<Node> , multiplier : f64) -> Rc<VCVSource>
+    pub fn add_vcvsource(&mut self,controlling_node_1 : &Arc<Node> , controlling_node_2 : &Arc<Node> , multiplier : f64) -> Arc<VCVSource>
     {
 
         let name = self.next_name('E');
-        let v = Rc::new(VCVSource { core: ElementCore::new(name.clone()), 
-            dep_node_1: Rc::clone(controlling_node_1), 
-            dep_node_2: Rc::clone(controlling_node_2), 
+        let v = Arc::new(VCVSource { core: ElementCore::new(name.clone()), 
+            dep_node_1: Arc::clone(controlling_node_1), 
+            dep_node_2: Arc::clone(controlling_node_2), 
             multiplier : multiplier });
 
         self.push_element(v.clone());
@@ -396,13 +396,13 @@ impl Graph {
         
     }
 
-    pub fn add_vccsource(&mut self,controlling_node_1 : &Rc<Node> , controlling_node_2 : &Rc<Node> , multiplier : f64) -> Rc<VCCSource>
+    pub fn add_vccsource(&mut self,controlling_node_1 : &Arc<Node> , controlling_node_2 : &Arc<Node> , multiplier : f64) -> Arc<VCCSource>
     {
 
         let name = self.next_name('G');
-        let c = Rc::new(VCCSource { core: ElementCore::new(name.clone()), 
-            dep_node_1: Rc::clone(controlling_node_1), 
-            dep_node_2: Rc::clone(controlling_node_2), 
+        let c = Arc::new(VCCSource { core: ElementCore::new(name.clone()), 
+            dep_node_1: Arc::clone(controlling_node_1), 
+            dep_node_2: Arc::clone(controlling_node_2), 
             multiplier : multiplier });
 
         self.push_element(c.clone());
@@ -411,22 +411,22 @@ impl Graph {
         
     }
 
-    pub fn add_currentsensor(&mut self) -> Rc<VoltageSource> {
+    pub fn add_currentsensor(&mut self) -> Arc<VoltageSource> {
 
         let name = "V".to_string() + &self.next_name('S'); // VSx
-        let vsense = Rc::new(VoltageSource { core: ElementCore::new(name.clone()), value:0.0 });
+        let vsense = Arc::new(VoltageSource { core: ElementCore::new(name.clone()), value:0.0 });
         self.push_element(vsense.clone());
 
         vsense
 
     }
 
-    pub fn add_ccvsource(&mut self,controlling_current_sensor : &Rc<VoltageSource> , multiplier : f64) -> Rc<CCVSource> {
+    pub fn add_ccvsource(&mut self,controlling_current_sensor : &Arc<VoltageSource> , multiplier : f64) -> Arc<CCVSource> {
         
 
         let name = self.next_name('H');
-        let ccvs = Rc::new(CCVSource {core : ElementCore::new(name.clone()) , 
-            controlling_current_sensor : Rc::clone(controlling_current_sensor),
+        let ccvs = Arc::new(CCVSource {core : ElementCore::new(name.clone()) , 
+            controlling_current_sensor : Arc::clone(controlling_current_sensor),
             multiplier : multiplier});
         self.push_element(ccvs.clone());
 
@@ -436,11 +436,11 @@ impl Graph {
 
     }
 
-    pub fn add_cccsource(&mut self,controlling_current_sensor : &Rc<VoltageSource> , multiplier : f64) -> Rc<CCCSource> {
+    pub fn add_cccsource(&mut self,controlling_current_sensor : &Arc<VoltageSource> , multiplier : f64) -> Arc<CCCSource> {
 
         let name = self.next_name('F');
-        let cccs = Rc::new(CCCSource {core : ElementCore::new(name.clone()) , 
-            controlling_current_sensor : Rc::clone(controlling_current_sensor),
+        let cccs = Arc::new(CCCSource {core : ElementCore::new(name.clone()) , 
+            controlling_current_sensor : Arc::clone(controlling_current_sensor),
             multiplier : multiplier});
         self.push_element(cccs.clone());
 

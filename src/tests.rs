@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::core::spice::modes::dc_sweep_mode::DCSweepResult;
 use crate::core::spice::modes::helpers::*;
@@ -15,6 +15,11 @@ use crate::validation::op::*;
 use crate::validation::validation_return::*;
 
 // ================= helpers =================
+#[test]
+fn graph_is_send_sync() {
+    fn check<T: Send + Sync>() {}
+    check::<Graph>();
+}
 
 fn errors(issues: &[BaseReturnValidation]) -> usize {
     issues.iter().filter(|i| i.is_error).count()
@@ -28,9 +33,9 @@ fn msg(issues: &[BaseReturnValidation]) -> String {
         .join(" | ")
 }
 
-/// add_* returns the concrete type (Rc<Resistor>, ...), but validate_basic_ele takes
-/// &Rc<dyn Element>. A reference does not coerce, so convert the Rc first.
-fn dynamic<E: Element + 'static>(e: &Rc<E>) -> Rc<dyn Element> {
+/// add_* returns the concrete type (Arc<Resistor>, ...), but validate_basic_ele takes
+/// &Arc<dyn Element>. A reference does not coerce, so convert the Arc first.
+fn dynamic<E: Element + 'static>(e: &Arc<E>) -> Arc<dyn Element> {
     e.clone()
 }
 
@@ -50,7 +55,7 @@ fn assert_close(label: &str, got: f64, expected: f64) {
 
 /// V1(n1->gnd)=3000, R1(n1->n2)=10, R2(n2->gnd)=10, ground set.
 /// Two IDENTICAL resistors on purpose: this circuit caught a real naming bug.
-fn series() -> (Graph, Rc<Node>, Rc<Node>, Rc<Node>) {
+fn series() -> (Graph, Arc<Node>, Arc<Node>, Arc<Node>) {
     let mut g = Graph::new("series");
     let r1 = g.add_resistor(10.0);
     let r2 = g.add_resistor(10.0);
@@ -98,7 +103,7 @@ fn identical_resistors_are_both_kept() {
     let r2 = g.add_resistor(10.0);
     assert_eq!(g.elements.len(), 2);
     assert_ne!(r1.name(), r2.name());
-    assert!(!Rc::ptr_eq(&r1, &r2));
+    assert!(!Arc::ptr_eq(&r1, &r2));
 }
 
 #[test]
@@ -1215,7 +1220,7 @@ fn run_dc(g: &Graph) -> DCSweepResult {
     }
 }
 
-fn base() -> (Graph, Rc<Node>, Rc<Node>) {
+fn base() -> (Graph, Arc<Node>, Arc<Node>) {
     let mut g = Graph::new("registration");
     let gnd = g.add_node();
     let n1 = g.add_node();
@@ -1231,11 +1236,11 @@ enum Target {
 
 struct Div {
     g: Graph,
-    gnd: Rc<Node>,
-    mid: Rc<Node>,
-    r1: Rc<Resistor>,
-    r2: Rc<Resistor>,
-    src: Rc<VoltageSource>,
+    gnd: Arc<Node>,
+    mid: Arc<Node>,
+    r1: Arc<Resistor>,
+    r2: Arc<Resistor>,
+    src: Arc<VoltageSource>,
 }
 
 fn divider(target: Target, start: f64, stop: f64, step: f64) -> Div {
@@ -1548,9 +1553,9 @@ fn e2e_r1_sweep_descending() {
 
 struct ICase {
     g: Graph,
-    node: Rc<Node>,
-    r: Rc<Resistor>,
-    src: Rc<CurrentSource>,
+    node: Arc<Node>,
+    r: Arc<Resistor>,
+    src: Arc<CurrentSource>,
 }
 
 fn current_into_resistor(start: f64, stop: f64, step: f64) -> ICase {

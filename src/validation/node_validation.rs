@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::E;
 use std::hash::Hash;
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ordered_float::OrderedFloat;
 
@@ -74,7 +74,7 @@ pub fn get_dangling_nodes(graph: &Graph) -> Vec<BaseReturnValidation> {
     for node in &graph.nodes {
         // ground is allowed to have few elements, so skip it
         if let Some(gnd) = &graph.gnd_node {
-            if Rc::ptr_eq(gnd, node) {
+            if Arc::ptr_eq(gnd, node) {
                 continue;
             }
         }
