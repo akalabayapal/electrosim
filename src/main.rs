@@ -8,6 +8,7 @@ mod graph;
 pub mod sync_cell;
 mod validation;
 use std::{sync::Arc, time::Duration};
+use crate::core::spice::{MultiProcDCConfig, Spice};
 use crate::core::spice::dcsweep_multiproc::handler::*;
 
 use crate::{
@@ -22,8 +23,8 @@ use crate::{
 fn main() {
     let mut gh = Graph::new("Resistor with a voltage source");
 
-    let r = gh.add_resistor(10.0);
-    let v = gh.add_isource(1000.0);
+    let r = gh.add_resistor(1.0);
+    let v = gh.add_vsource(10.0);
 
     let n1 = gh.add_node();
     let gnd = gh.add_node();
@@ -33,10 +34,29 @@ fn main() {
 
     gh.set_gnd_node(&gnd);
 
-    let _ = gh.register_dc_sweep(&v, 0.0, 10.0, 1.0);
+    let _ = gh.register_dc_sweep(&r, 2.0, 12.0, 3.0);
 
     let agh = Arc::new(gh);
 
+    let c = MultiProcDCConfig{
+        k_max : 5,
+        terminate_on_run_fail : false , 
+        terminate_on_th_fail : false ,
+        simulation_timeout : 3000 ,
+        clean_temp : true
+    };
+
+    let sp = Spice::new( "ngspice", "temp");
+
+    let res = sp.simulate_multiproc_dc_sweep(&agh , c).unwrap();
+
+    for x in 1..9{
+
+        println!("Current in ckt is : {}",res.get_terminal_current(&r, 1, x).unwrap());
+        println!("===============================================");
+     
+
+    }
   
 
 

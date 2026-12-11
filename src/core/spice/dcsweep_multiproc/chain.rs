@@ -45,14 +45,6 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value : f64 , replacing_node_uui
         save_all_line.push_str(&ele.probes().join(" "));
         save_all_line.push(' ');
     }
-
-    
-    if let Some(sweep ) = graph.get_sweep() {
-        file_buffer.push_str(&format!(".dc {} {} {} {} \n",sweep.0.name() , sweep.1 , sweep.2 , sweep.3));
-    }
-    else  {
-        //file_buffer.push_str(&"   op\n");
-    }
     
 
     // placeholder \n
@@ -96,6 +88,7 @@ pub fn chain<E: Element + 'static + ?Sized>(graph : &Arc<Graph>, ele : &Arc<E> ,
 
     let write_path = Path::join(&Path::new(&wdir.clone()),
                               Path::new(&uid));
+
     let whandle = fs::write(write_path, string_file);
     if whandle.is_err() {
         return Err(ErrorStage::NetListWriteErr(whandle.err().unwrap().to_string()));

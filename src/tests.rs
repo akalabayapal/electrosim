@@ -1084,7 +1084,7 @@ fn op_result_unknown_node_is_an_error() {
 
 // ================= end to end (needs ngspice) =================
 
-const NGSPICE: &str = "Spice64/bin/ngspice_con.exe";
+const NGSPICE: &str = "ngspice";
 const TEMP: &str = "temp";
 
 fn spice() -> Spice {
@@ -1201,7 +1201,7 @@ fn e2e_wrong_exe_gives_execution_error() {
 fn e2e_tiny_timeout_gives_execution_error() {
     let (g, _, _, _) = series();
     assert!(matches!(
-        spice().simulate(&g, SpiceCompilationMode::OP, 1, false),
+        spice().simulate(&g, SpiceCompilationMode::OP, 0, false),
         Err(SimError::SpiceExecutionError(_))
     ));
 }

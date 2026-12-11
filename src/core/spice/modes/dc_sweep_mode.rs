@@ -93,6 +93,7 @@ impl DCSweepResult {
 
     pub fn get_terminal_current<E: Element + 'static>(&self,element: &Arc<E>,terminal_index: usize,step: usize) -> Result<f64, QueryError> {
 
+        //println!("Curr : {:?} Element asked for : {} step asked : {}",self.terminal_currents , element.uid_name() , step);
  
         if terminal_index == 0 {
             return Err(QueryError::FetchIndexOutOfRangeError(
@@ -100,14 +101,16 @@ impl DCSweepResult {
             ));
         }
 
-        if let Some(current) = self.terminal_currents.get(&element.core().uid_name) {
-            if current.len() == 1 {
-                if step == 0 || step > self.dc_sweep_values.len() {
+         if step == 0  {
                     return Err(QueryError::FetchIndexOutOfRangeError(format!(
                         "The given step : {} is not found in result dataframe",
                         step
                     )));
-                }
+        }
+
+        if let Some(current) = self.terminal_currents.get(&element.core().uid_name) {
+            if current.len() == 1 {
+               
                 if terminal_index > current[0].len() {
                     return Err(QueryError::FetchIndexOutOfRangeError(format!(
                         "Can not fetch the current of terminal index : {} in an element of {} terminals",
@@ -119,7 +122,7 @@ impl DCSweepResult {
                 return Ok(current[0][terminal_index - 1]);
             }
 
-            if step == 0 || step > current.len() {
+            if step > current.len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
                     "The given step : {} is not found in result dataframe",
                     step

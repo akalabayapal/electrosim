@@ -4,22 +4,16 @@ pub mod reader;
 pub mod modes;
 pub mod dcsweep_multiproc;
 
+use uuid::Uuid;
+
 use crate::{
-    core::{spice::modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, spice::{
-        compiler::compile_spice_op,
-        executor::execute_spice_netlist,
-        reader::{Variable, fetch_real},
-    }}, 
-    graph::{elements::Graph}, validation::{
-        op::run_validation_dc,
-        validation_return::{
-            BaseReturnValidation
-        },
+    core::spice::{compiler::compile_spice_op, dcsweep_multiproc::{DCSweepMPResult, ThreadConfig, handler::thread_scheduler}, executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, reader::{Variable, fetch_real}}, graph::elements::Graph, validation::{
+        op::run_validation_dc, validation_return::BaseReturnValidation,
     }
 };
 
 use std::{
-    collections::HashMap, fs, path::Path, time::Duration,
+    collections::HashMap, fs, path::Path, sync::Arc, time::Duration,
 };
 
 
@@ -38,13 +32,21 @@ pub struct SimResult {
 pub enum SimOut {
     Op(OpResult),
     DcSweep(DCSweepResult),
-    DcSweepMP(DCSweepResult)
+    DcSweepMP(DCSweepMPResult)
 }
 
 // Stores the config for the spice
 pub struct Spice {
     ngspice_exe: String, // Exe path to ngspice
     temp_dir: String,    // the directory to dump the netlist
+}
+
+pub struct MultiProcDCConfig {
+    pub k_max : u64,
+    pub terminate_on_th_fail : bool ,
+    pub terminate_on_run_fail : bool ,
+    pub clean_temp : bool,
+    pub simulation_timeout : u64 
 }
 
 pub enum SpiceCompilationMode {
@@ -54,22 +56,6 @@ pub enum SpiceCompilationMode {
 
 
 
-fn simulate_multiproc_dc_sweep(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , clean_temp : bool ,) -> Result<bool, SimError> {
-
-    // Specifically used for sweeping elements using multiproc chain
-    /*
-        0. TODO : Add verification to all stages (later)
-        1. Launch threads and get back proper analysis results.
-        2. Merge them in a DCSweepResult.
-     */
-
-
-
-
-
-    // DUMMY
-    return Ok(true);
-}
 
 fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , clean_temp : bool , mode : &SpiceCompilationMode) -> Result<SimResult, SimError>{
                 // 0. Compile it to get warnings or give out the error
@@ -233,4 +219,31 @@ impl Spice {
     pub fn simulate(&self, graph: &Graph, mode: SpiceCompilationMode, timeout_milis: u64, clean_temp: bool) -> Result<SimResult, SimError> {
         return Ok(simulate_dc(graph, &self, timeout_milis, clean_temp,&mode)?);
     }
+
+    pub fn simulate_multiproc_dc_sweep(&self,graph : &Arc<Graph> , config : MultiProcDCConfig) -> Result<DCSweepMPResult, SimError> {
+
+    // Specifically used for sweeping elements using multiproc chain
+
+    let sweep = graph.get_sweep().unwrap();
+
+    let comp_id = Uuid::new_v4();
+
+    let cfg = ThreadConfig::new(graph,
+        self.ngspice_exe.to_string(),
+        self.temp_dir.to_string(), 
+        Duration::from_millis(config.simulation_timeout), 
+        &sweep.0, 
+        config.terminate_on_th_fail, 
+        config.terminate_on_run_fail);
+
+    let tshedule = thread_scheduler(&cfg, sweep.1, sweep.2, config.k_max, sweep.3);
+
+
+    return Ok(DCSweepMPResult::new(tshedule, 
+        graph.gnd_node.as_ref().unwrap().uid_name.clone(), 
+        comp_id.to_string()));
+
+
+}
+
 }
