@@ -7,7 +7,7 @@ pub mod dcsweep_multiproc;
 use uuid::Uuid;
 
 use crate::{
-    core::spice::{compiler::compile_spice_op, dcsweep_multiproc::{DCSweepMPResult, ThreadConfig, handler::thread_scheduler}, executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, reader::{Variable, fetch_real}}, graph::elements::Graph, validation::{
+    core::spice::{compiler::compile_spice_op, dcsweep_multiproc::{DCSweepMPResult, ThreadConfig, handler::thread_scheduler}, executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult}, reader::{Variable, fetch_real}}, graph::elements::{ElementType, Graph}, validation::{
         op::run_validation_dc, validation_return::BaseReturnValidation,
     }
 };
@@ -48,6 +48,23 @@ pub struct MultiProcDCConfig {
     pub clean_temp : bool,
     pub simulation_timeout : u64 
 }
+pub struct NaiveDCConfig {
+    pub mode: SpiceCompilationMode, 
+    pub simulation_timeout: u64, 
+    pub clean_temp: bool
+}
+
+impl Default for MultiProcDCConfig {
+    fn default() -> Self {
+        Self {
+            k_max: 5,
+            terminate_on_run_fail: false,
+            terminate_on_th_fail: false,
+            simulation_timeout: 5000,
+            clean_temp: true,
+        }
+    }
+}
 
 pub enum SpiceCompilationMode {
     OP,
@@ -60,6 +77,23 @@ pub enum SpiceCompilationMode {
 fn simulate_dc(graph : &Graph, spice_obj : &Spice , simulation_timeout : u64 , clean_temp : bool , mode : &SpiceCompilationMode) -> Result<SimResult, SimError>{
                 // 0. Compile it to get warnings or give out the error
 
+        // get the sweeping element to check
+
+        // re-validate if really sweep exists
+        match graph.get_sweep() {
+            Some(sw) => {
+                if(sw.0.is_dependent() || !(sw.0.kind() == ElementType::Resistor || sw.0.kind() == ElementType::VoltageSource || sw.0.kind() == ElementType::CurrentSource))
+                {
+                    return Err(SimError::WrongExecutionMode(format!("DC-sweep with this kind of element is not possible with naive spice sweep. Use Multiprocessing DC Sweep to perform the operation.")));
+                }
+            }
+            None => {
+                return Err(SimError::WrongExecutionMode(format!("Use a OP mode analysis as no registered dc sweep found")));
+            }
+        }
+        
+        
+        
         let compiled = spice_obj.compile(graph, mode).map_err(SimError::ValidationError)?;
 
         let uid = &compiled.compilation_uid.unwrap_or("<not-found>".to_string());
@@ -216,15 +250,26 @@ impl Spice {
         Ok(())
     }
 
-    pub fn simulate(&self, graph: &Graph, mode: SpiceCompilationMode, timeout_milis: u64, clean_temp: bool) -> Result<SimResult, SimError> {
-        return Ok(simulate_dc(graph, &self, timeout_milis, clean_temp,&mode)?);
+    pub fn simulate(&self, graph: &Graph, config : NaiveDCConfig) -> Result<SimResult, SimError> {
+        return Ok(simulate_dc(graph, &self, config.simulation_timeout, config.clean_temp,&config.mode)?);
     }
 
-    pub fn simulate_multiproc_dc_sweep(&self,graph : &Arc<Graph> , config : MultiProcDCConfig) -> Result<DCSweepMPResult, SimError> {
+    pub fn simulate_multiproc_dc_sweep(&self,graph : &Arc<Graph> , config : MultiProcDCConfig) -> Result<SimResult, SimError> {
 
     // Specifically used for sweeping elements using multiproc chain
+    match graph.get_sweep() {
+            Some(_) => {}
+            None => {
+                return Err(SimError::WrongExecutionMode(format!("Use a OP mode analysis as no registered dc sweep found")));
+            }
+        }
 
     let sweep = graph.get_sweep().unwrap();
+    // verify with the base graph ones for topological problems
+    let compiled = self.compile(graph, &SpiceCompilationMode::DCSweep).map_err(SimError::ValidationError)?;
+    let uid = &compiled.compilation_uid.unwrap_or("<not-found>".to_string());
+
+    
 
     let comp_id = Uuid::new_v4();
 
@@ -239,9 +284,14 @@ impl Spice {
     let tshedule = thread_scheduler(&cfg, sweep.1, sweep.2, config.k_max, sweep.3);
 
 
-    return Ok(DCSweepMPResult::new(tshedule, 
-        graph.gnd_node.as_ref().unwrap().uid_name.clone(), 
-        comp_id.to_string()));
+    let result = DCSweepMPResult::new(
+        tshedule ,
+         graph.gnd_node.as_ref().unwrap().uid_name.clone(), 
+         uid.to_string());
+    
+    return Ok(SimResult { warnings: compiled.validation_warnings, 
+        is_temp_deleted: false, 
+        result: SimOut::DcSweepMP(result) })
 
 
 }

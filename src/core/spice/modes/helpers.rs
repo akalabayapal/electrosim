@@ -20,6 +20,7 @@ pub enum SimError {
     SpiceExecutionError(String),
     ParseError(String),
     RuntimeParseError(String),
+    WrongExecutionMode(String)
 }
 
 impl fmt::Display for SimError {
@@ -40,6 +41,11 @@ impl fmt::Display for SimError {
                 "could not parse simulation map results due to Error: {}",
                 msg
             ),
+            SimError::WrongExecutionMode(msg) => writeln!(
+                f,
+                "WrongExecutionMode Selected: {}",
+                msg
+            )
         }
     }
 }

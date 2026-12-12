@@ -16,16 +16,6 @@ fn has_errors(issues: &[BaseReturnValidation]) -> bool {
 pub fn run_validation_dc(graph: &Graph,is_sweep : bool) -> Result<Vec<BaseReturnValidation>, Vec<BaseReturnValidation>> {
     let mut issues = Vec::new();
 
-
-    // first check if the op dont hv any sweep else add it to issue
-    if !graph.get_sweep().is_none() && is_sweep == false {
-
-        issues.push(BaseReturnValidation { is_error: true, 
-            error_msg: Some("OP must not have any registered DC sweep present please remove the sweep from OP graph.OR use DCSweep mode".to_string()),
-             error_type: Some(ErrorType::SetupIssue) });
-
-    }
-
     if is_sweep && graph.get_sweep().is_none() {
 
          issues.push(BaseReturnValidation { is_error: true, 

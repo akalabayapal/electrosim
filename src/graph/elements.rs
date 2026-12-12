@@ -201,17 +201,11 @@ impl Graph {
             return Ok(true);
 
         }
+      
+        self.dc_sweep = Some(Arc::<E>::clone(element));
+        self.sweep = (start,stop,step);
+        return Ok(true);
 
-
-        if element.is_dependent() == false && (element.kind() == ElementType::VoltageSource || element.kind() == ElementType::CurrentSource)  {
-            
-            self.dc_sweep = Some(Arc::<E>::clone(element));
-            self.sweep = (start,stop,step);
-            return Ok(true);
-        }
-
-
-        return Err(format!("Can sweep only resistors or independent current/voltage sources. Provided kind : {}",element.kind_name()));
 
     }
 

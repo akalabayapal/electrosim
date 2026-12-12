@@ -5,11 +5,8 @@ use uuid::Uuid;
 
 use crate::{
     core::spice::{
-        dcsweep_multiproc::chain::ErrorStage,
-        modes::{dc_sweep_mode::DCSweepResult, helpers::QueryError},
-    },
-    graph::elements::{Element, Graph, Node},
-    sync_cell::SyncCell,
+        dcsweep_multiproc::chain::ErrorStage, modes::{dc_sweep_mode::DCSweepResult, helpers::{QueryError, ValidationOKReturn}},
+    }, graph::elements::{Element, Graph, Node}, sync_cell::SyncCell,
 };
 
 pub mod chain;
@@ -105,7 +102,7 @@ impl DCSweepMPResult {
         Self {
             reports,
             gnd_uid,
-            compile_uid,
+            compile_uid
         }
     }
 
@@ -177,7 +174,7 @@ impl DCSweepMPResult {
         }
     }
 
-    pub fn get_report(&self) -> &_DCSweepReport {
+    pub fn get_sweep_report(&self) -> &_DCSweepReport {
         &self.reports
     }
 }

@@ -108,7 +108,7 @@ pub fn thread_scheduler(
 
     // Validate inputs (these caused the infinite loops)
     if !(starting_val.is_finite() && stop_val.is_finite() && step.is_finite())
-        || step <= 0.0
+        || step == 0.0
         || k_max == 0
     {
         report.early_exit_on_err = Some(SweepCompletionErr::InvalidSweepParams);
@@ -117,11 +117,14 @@ pub fn thread_scheduler(
 
     // Total number of points computed ONCE.
     // The epsilon stops e.g. 10.0000000001 from becoming 11 points.
-    let span = stop_val - starting_val;
-    let total_points: u64 = if span <= 0.0 {
+    // Works for both directions: span and step have the same sign when the
+    // sweep is valid (10 -> 0 with step -1), so the ratio is positive.
+    // Opposite signs (e.g. 0 -> 10 with step -1) give 0 points.
+    let ratio = (stop_val - starting_val) / step;
+    let total_points: u64 = if ratio <= 0.0 {
         0
     } else {
-        ((span / step) - 1e-9).ceil().max(0.0) as u64
+        (ratio - 1e-9).ceil().max(0.0) as u64
     };
 
     let mut threads: Vec<JoinHandle<ThreadReturn>> = Vec::new();
@@ -130,8 +133,6 @@ pub fn thread_scheduler(
     while launched < total_points {
         let num_launch = min(k_max, total_points - launched); // always >= 1
         let chunk_start = starting_val + step * (launched as f64);
-
-        println!("Launched {} on a thread...base : {}", num_launch, launched);
 
         threads.push(thread_launcher(
             thconfig,

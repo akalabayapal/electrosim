@@ -75,6 +75,7 @@ impl DCSweepResult {
 impl DCSweepResult {
 
     pub fn get_node_voltage(&self, node: &Arc<Node>, step: usize) -> Result<f64, QueryError> {
+        
         if let Some(voltages) = self.node_voltages.get(&node.uid_name) {
             if step == 0 || step > voltages.len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
