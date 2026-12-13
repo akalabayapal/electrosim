@@ -1327,8 +1327,8 @@ fn check_divider(target: Target, start: f64, stop: f64, step: f64) {
         assert_close(&format!("axis[{}]", i), *x, start + step * i as f64);
     }
 
-    for k in 1..=n {
-        let x = axis[k - 1];
+    for k in 0..n {
+        let x = axis[k];
         let (vin, r1v) = match target {
             Target::Vin => (x, 1000.0),
             Target::R1 => (5.0, x),
@@ -1341,12 +1341,12 @@ fn check_divider(target: Target, start: f64, stop: f64, step: f64) {
         assert_close(&at("V(mid)"), r.get_node_voltage(&c.mid, k).unwrap(), v_mid);
         assert_close(&at("V(gnd)"), r.get_node_voltage(&c.gnd, k).unwrap(), 0.0);
 
-        let r1_t1 = r.get_terminal_current(&c.r1, 1, k).unwrap();
-        let r1_t2 = r.get_terminal_current(&c.r1, 2, k).unwrap();
-        let r2_t1 = r.get_terminal_current(&c.r2, 1, k).unwrap();
-        let r2_t2 = r.get_terminal_current(&c.r2, 2, k).unwrap();
-        let src_t1 = r.get_terminal_current(&c.src, 1, k).unwrap();
-        let src_t2 = r.get_terminal_current(&c.src, 2, k).unwrap();
+        let r1_t1 = r.get_terminal_current(&c.r1, 0, k).unwrap();
+        let r1_t2 = r.get_terminal_current(&c.r1, 1, k).unwrap();
+        let r2_t1 = r.get_terminal_current(&c.r2, 0, k).unwrap();
+        let r2_t2 = r.get_terminal_current(&c.r2, 1, k).unwrap();
+        let src_t1 = r.get_terminal_current(&c.src, 0, k).unwrap();
+        let src_t2 = r.get_terminal_current(&c.src, 1, k).unwrap();
 
         assert_close(&at("R1 t1"), r1_t1, i);
         assert_close(&at("R1 t2"), r1_t2, -i);
@@ -1591,17 +1591,17 @@ fn e2e_swept_current_source_reports_the_axis_not_its_creation_value() {
     let axis = r.get_sweep_axis();
     assert_eq!(axis.len(), 11);
 
-    for k in 1..=axis.len() {
-        let x = axis[k - 1];
-        assert_close(&format!("axis[{}]", k - 1), x, 10.0 * (k - 1) as f64);
+    for k in 0..axis.len() {
+        let x = axis[k];
+        assert_close(&format!("axis[{}]", k), x, 10.0 * k as f64);
 
         let v = r.get_node_voltage(&c.node, k).unwrap();
         let at = |what: &str| format!("{} at step {} (x = {})", what, k, x);
 
-        let r_t1 = r.get_terminal_current(&c.r, 1, k).unwrap();
-        let r_t2 = r.get_terminal_current(&c.r, 2, k).unwrap();
-        let i1_t1 = r.get_terminal_current(&c.src, 1, k).unwrap();
-        let i1_t2 = r.get_terminal_current(&c.src, 2, k).unwrap();
+        let r_t1 = r.get_terminal_current(&c.r, 0, k).unwrap();
+        let r_t2 = r.get_terminal_current(&c.r, 1, k).unwrap();
+        let i1_t1 = r.get_terminal_current(&c.src, 0, k).unwrap();
+        let i1_t2 = r.get_terminal_current(&c.src, 1, k).unwrap();
 
         assert_close(&at("V(n1)"), v, 10.0 * x);
         assert_close(&at("R  t1"), r_t1, x);
@@ -1633,14 +1633,14 @@ fn e2e_fixed_current_source_repeats_its_value_for_every_step() {
     let axis = res.get_sweep_axis();
     assert_eq!(axis.len(), 5);
 
-    for k in 1..=axis.len() {
-        let x = axis[k - 1];
+    for k in 0..axis.len() {
+        let x = axis[k];
         let total = x + 1.0;
         let at = |what: &str| format!("{} at step {} (x = {})", what, k, x);
 
         assert_close(&at("V(n1)"), res.get_node_voltage(&n1, k).unwrap(), 10.0 * total);
-        assert_close(&at("I2 t1 (fixed)"), res.get_terminal_current(&i2, 1, k).unwrap(), 1.0);
-        assert_close(&at("I2 t2 (fixed)"), res.get_terminal_current(&i2, 2, k).unwrap(), -1.0);
+        assert_close(&at("I2 t1 (fixed)"), res.get_terminal_current(&i2, 0, k).unwrap(), 1.0);
+        assert_close(&at("I2 t2 (fixed)"), res.get_terminal_current(&i2, 1, k).unwrap(), -1.0);
     }
 }
 
@@ -1658,20 +1658,20 @@ fn e2e_getters_return_errors_instead_of_panicking() {
     let foreign_r = other_g.add_resistor(10.0);
     let foreign_n = other_g.add_node();
 
-    assert!(r.get_node_voltage(&c.mid, 0).is_err());
+    assert!(r.get_node_voltage(&c.mid, n).is_err());
     assert!(r.get_node_voltage(&c.mid, n + 1).is_err());
     assert!(r.get_node_voltage(&c.mid, usize::MAX).is_err());
-    assert!(r.get_node_voltage(&foreign_n, 1).is_err());
+    assert!(r.get_node_voltage(&foreign_n, 0).is_err());
 
-    assert!(r.get_terminal_current(&c.r1, 0, 1).is_err());
-    assert!(r.get_terminal_current(&c.r1, 3, 1).is_err());
-    assert!(r.get_terminal_current(&c.r1, 1, 0).is_err());
-    assert!(r.get_terminal_current(&c.r1, 1, n + 1).is_err());
-    assert!(r.get_terminal_current(&c.r1, 1, usize::MAX).is_err());
-    assert!(r.get_terminal_current(&foreign_r, 1, 1).is_err());
+    assert!(r.get_terminal_current(&c.r1, 2, 0).is_err());
+    assert!(r.get_terminal_current(&c.r1, 3, 0).is_err());
+    assert!(r.get_terminal_current(&c.r1, 0, n).is_err());
+    assert!(r.get_terminal_current(&c.r1, 0, n + 1).is_err());
+    assert!(r.get_terminal_current(&c.r1, 0, usize::MAX).is_err());
+    assert!(r.get_terminal_current(&foreign_r, 0, 0).is_err());
 
-    assert!(r.get_node_voltage(&c.mid, n).is_ok());
+    assert!(r.get_node_voltage(&c.mid, n - 1).is_ok());
 
     println!("{}" , n);
-    assert!(r.get_terminal_current(&c.r1, 2, n).is_ok());
+    assert!(r.get_terminal_current(&c.r1, 1, n - 1).is_ok());
 }
