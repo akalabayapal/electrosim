@@ -57,6 +57,13 @@ pub enum ValueType {
     PureImg
 }
 
+pub enum BadValue {
+
+    ValueNotFinite(String),
+    ValueZeroOrNegetive(String)
+    
+}
+
 
 pub trait Element : Send + Sync {
     // required: each element type must say these things about itself
@@ -75,8 +82,27 @@ pub trait Element : Send + Sync {
 
     fn probes(&self) -> Vec<String>; // extra vectors for the `save` line . [The ngspice do not save all auto we need to mention]
 
-    fn allow_value(&self) -> (bool,bool,ValueType); // will be retarded soon .........
+    // pass the value list and it gives back the vector of BadValues .
+    // returns None if no bad value found
+    fn verify_and_get_bad_value(&self , values : &[f64]) -> Option<Vec<BadValue>> {
 
+        let mut bad_val : Vec<BadValue> = Vec::new();
+
+        for (index,val) in Iterator::enumerate(values.iter()) {
+            if !val.is_finite(){
+                bad_val.push(BadValue::ValueNotFinite(format!("The value at index : {} is not finite.", index)));
+            }
+        }
+
+        // send none if len = 0
+        if bad_val.len() == 0 {
+            return None;
+        }
+
+        return Some(bad_val);
+    }
+
+    // Gives the variables(the controlling factor of the element)
     fn variables(&self) ->  Vec<f64> {vec![self.value()]} // for the simple elements it is having only one value
 
     // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
@@ -84,7 +110,9 @@ pub trait Element : Send + Sync {
 
     // this determines if raw data is needed for the current calculation . For example current source do not need it.
     fn current_dependent_on_raw(&self) -> bool;
-    
+
+    // Tells if the element is dependent on some other element for value . Mostly needed for the
+    // current and voltage source
     fn is_dependent(&self) -> bool {false}
 
     fn sweep_interupt(&self) -> Option<String> {return None}

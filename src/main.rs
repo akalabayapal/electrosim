@@ -17,7 +17,7 @@ fn main() {
     let mut gh = Graph::new("VCVS Multiplier DC Sweep");
 
     // Components
-    let r1 = gh.add_resistor(10.0);
+    let r1 = gh.add_resistor(-10.0);
     let v1 = gh.add_vsource(10.0);
 
     // Nodes
@@ -31,7 +31,7 @@ fn main() {
     gh.set_gnd_node(&gnd);
 
     // Sweep voltage gain from 1 to 5
-    let sweep = gh.register_dc_sweep(&r1, 1.0, 5.0, 1.0,0).unwrap();
+    //let sweep = gh.register_dc_sweep(&r1, 0.0, 5.0, 1.0,0).unwrap();
 
     let agh = Arc::new(gh);
 

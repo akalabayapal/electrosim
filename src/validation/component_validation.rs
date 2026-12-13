@@ -1,6 +1,6 @@
 // Component level validations
 use std::sync::Arc;
-use crate::graph::elements::{Element, Graph};
+use crate::graph::elements::{BadValue, Element, Graph};
 use  crate::validation::validation_return::{BaseReturnValidation, ErrorType};
 
 pub fn validate_basic_ele(ele : &Arc<dyn Element>) -> Vec<BaseReturnValidation>
@@ -10,41 +10,28 @@ pub fn validate_basic_ele(ele : &Arc<dyn Element>) -> Vec<BaseReturnValidation>
 
 
     // make the dispatcher validation for the type check
-    let (neg_allowed,zero_allowed , _) =  ele.allow_value();
+    let value_issue = ele.verify_and_get_bad_value(&[ele.value()]);
 
-    // Type checks
-    if !neg_allowed && ele.value() < 0.0 {
+    if value_issue.is_some() {
+        for issue in value_issue.unwrap() {
 
-         issues.push(BaseReturnValidation{
-            is_error : true,
-            error_type : Some(ErrorType::SetupIssue),
-            error_msg : Some(format!("The value of element:{} must not be negetive. 
-            Please check initation line for the element for the value.",ele.name() ))
-        });
+            match issue {
+                BadValue::ValueNotFinite(_) => {
+                    issues.push(BaseReturnValidation { is_error: true,
+                         error_type: Some(ErrorType::SetupIssue), 
+                         error_msg: Some(format!("The given value of element : {} ({}) has value which is not finite.", ele.name(),ele.kind_name()))
+                         });
+                }
 
-    }
+                BadValue::ValueZeroOrNegetive(_) => {
+                    issues.push(BaseReturnValidation { is_error: true,
+                         error_type: Some(ErrorType::SetupIssue), 
+                         error_msg: Some(format!("The given value of element : {} ({}) has value which is <= 0 which is not allowed for this element.", ele.name(),ele.kind_name()))
+                         });
+                }
+            }
 
-    if !zero_allowed && ele.value() == 0.0 {
-
-        issues.push(BaseReturnValidation{
-            is_error : true,
-            error_type : Some(ErrorType::SetupIssue),
-            error_msg : Some(format!("The value of element:{} must not be zero. 
-            Please check initation line for the element for the value.",ele.name() ))
-        });
-    }
-
-    
-
-    if !ele.value().is_finite() {
-        
-        issues.push(BaseReturnValidation{
-            is_error : true,
-            error_type : Some(ErrorType::SetupIssue),
-            error_msg : Some(format!("The value of element:{} must be finite and not NaN or infinite. 
-            Please check initation line for the element for the value.",ele.name() ))
-
-        });
+        }
     }
 
     // changed from != 2 making validation element agonistic

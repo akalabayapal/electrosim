@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ptr, sync::Arc};
 
-use crate::{core::spice::reader::Variable, graph::elements::{DcBehavior, Element, ElementCore, ElementType, Graph, Node, ValueType}, validation::validation_return::{BaseReturnValidation, ErrorType}};
+use crate::{core::spice::reader::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, Node, ValueType}, validation::validation_return::{BaseReturnValidation, ErrorType}};
 
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)
@@ -41,9 +41,7 @@ impl Element for CurrentSource {
     fn value(&self) -> f64 {self.value}
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesCurrent }
     fn value_text(&self) -> String { self.value.to_string() }
-    fn allow_value(&self) -> (bool,bool,ValueType) {
-        return (true,true,ValueType::Real);
-    }
+    
     fn current_dependent_on_raw(&self) -> bool {
         false
     }
@@ -76,9 +74,8 @@ impl Element for VoltageSource {
 
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
     fn value_text(&self) -> String { format!("DC {}", self.value) }
-    fn allow_value(&self) -> (bool,bool,ValueType) {
-        return (true,true,ValueType::Real);
-    }
+    
+
     fn current_dependent_on_raw(&self) -> bool {
         true
     }
@@ -99,7 +96,9 @@ impl Element for VCVSource {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
     fn is_dependent(&self) -> bool { true }
     fn value_text(&self) -> String { format!("DC VCVSource({} - {})", self.dep_node_1.name, self.dep_node_2.name) }
-    fn allow_value(&self) -> (bool, bool, ValueType) { (true, false, ValueType::Real) }
+    
+
+
     fn current_dependent_on_raw(&self) -> bool { true }
     fn value(&self) -> f64 { self.multiplier }
     fn probes(&self) -> Vec<String> { vec![] }
@@ -175,7 +174,7 @@ impl Element for VCCSource {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesCurrent }
     fn is_dependent(&self) -> bool { true }
     fn value_text(&self) -> String { format!("DC VCCSource({} - {})", self.dep_node_1.name, self.dep_node_2.name) }
-    fn allow_value(&self) -> (bool, bool, ValueType) { (true, false, ValueType::Real) }
+
     fn current_dependent_on_raw(&self) -> bool { true }
     fn value(&self) -> f64 { self.multiplier }
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
@@ -252,7 +251,7 @@ impl Element for CCVSource {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
     fn is_dependent(&self) -> bool { true }
     fn value_text(&self) -> String { format!("DC CCVSource({})", self.controlling_current_sensor.name()) }
-    fn allow_value(&self) -> (bool, bool, ValueType) { (true, false, ValueType::Real) }
+   
     fn current_dependent_on_raw(&self) -> bool { true }
     fn value(&self) -> f64 { self.multiplier }
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }
@@ -310,7 +309,7 @@ impl Element for CCCSource {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesCurrent }
     fn is_dependent(&self) -> bool { true }
     fn value_text(&self) -> String { format!("DC CCCSource({})", self.controlling_current_sensor.name()) }
-    fn allow_value(&self) -> (bool, bool, ValueType) { (true, false, ValueType::Real) }
+
     fn current_dependent_on_raw(&self) -> bool { true }
     fn value(&self) -> f64 { self.multiplier }
     fn probes(&self) -> Vec<String> { vec![format!("@{}[i]", self.core.name)] }

@@ -5,9 +5,7 @@ use std::{
     };
 
 use crate::{
-    core::spice::reader::Variable, 
-    graph::{
-    elements::{DcBehavior, Element, ElementCore, ElementType, Graph, ValueType}}
+    core::spice::reader::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, ValueType}
 };
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)
@@ -43,8 +41,28 @@ impl Element for Resistor {
 
     fn value_text(&self) -> String { self.value.to_string() }
 
-    fn allow_value(&self) -> (bool,bool,ValueType) {
-        return (false,false,ValueType::Real);
+    fn verify_and_get_bad_value(&self , values : &[f64]) -> Option<Vec<BadValue>> {
+
+        let mut bad_val : Vec<BadValue> = Vec::new();
+
+        for (index,val) in Iterator::enumerate(values.iter()) {
+            if !val.is_finite(){
+                bad_val.push(BadValue::ValueNotFinite(format!("The value at index : {} is not finite.", index)));
+            }
+            else if *val <= 0.0 {
+
+                bad_val.push(BadValue::ValueZeroOrNegetive(format!("The value at index : {} is less than equal to 0.", index)));
+                
+            }
+        }
+
+        // send none if len = 0
+        if bad_val.len() == 0 {
+            return None;
+        }
+
+        return Some(bad_val);
+        
     }
     
     fn current_dependent_on_raw(&self) -> bool {
@@ -71,9 +89,31 @@ impl Element for Capacitor {
 
     fn value(&self) -> f64 {self.value}
     fn value_text(&self) -> String { self.value.to_string() }
-    fn allow_value(&self) -> (bool,bool,ValueType) {
-        return (false,false,ValueType::Real);
+    
+
+      fn verify_and_get_bad_value(&self , values : &[f64]) -> Option<Vec<BadValue>> {
+
+        let mut bad_val : Vec<BadValue> = Vec::new();
+
+        for (index,val) in Iterator::enumerate(values.iter()) {
+            if !val.is_finite(){
+                bad_val.push(BadValue::ValueNotFinite(format!("The value at index : {} is not finite.", index)));
+            }
+            else if *val <= 0.0 {
+
+                bad_val.push(BadValue::ValueZeroOrNegetive(format!("The value at index : {} is less than equal to 0.", index)));
+                
+            }
+        }
+
+        // send none if len = 0
+        if bad_val.len() == 0 {
+            return None;
+        }
+
+        return Some(bad_val);
     }
+
     fn current_dependent_on_raw(&self) -> bool {
         true
     }
@@ -96,8 +136,27 @@ impl Element for Inductor {
     fn dc_behavior(&self) -> DcBehavior { DcBehavior::ForcesVoltage }
     fn value_text(&self) -> String { self.value.to_string() }
 
-    fn allow_value(&self) -> (bool,bool,ValueType) {
-        return (false,false,ValueType::Real);
+     fn verify_and_get_bad_value(&self , values : &[f64]) -> Option<Vec<BadValue>> {
+
+        let mut bad_val : Vec<BadValue> = Vec::new();
+
+        for (index,val) in Iterator::enumerate(values.iter()) {
+            if !val.is_finite(){
+                bad_val.push(BadValue::ValueNotFinite(format!("The value at index : {} is not finite.", index)));
+            }
+            else if *val <= 0.0 {
+
+                bad_val.push(BadValue::ValueZeroOrNegetive(format!("The value at index : {} is less than equal to 0.", index)));
+                
+            }
+        }
+
+        // send none if len = 0
+        if bad_val.len() == 0 {
+            return None;
+        }
+
+        return Some(bad_val);
     }
 
     fn current_dependent_on_raw(&self) -> bool {
