@@ -77,13 +77,13 @@ impl DCSweepResult {
     pub fn get_node_voltage(&self, node: &Arc<Node>, step: usize) -> Result<f64, QueryError> {
         
         if let Some(voltages) = self.node_voltages.get(&node.uid_name) {
-            if step == 0 || step > voltages.len() {
+            if step >= voltages.len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
                     "The given step : {} is not found in result dataframe",
                     step
                 )));
             }
-            return Ok(voltages[step - 1]);
+            return Ok(voltages[step]);
         }
 
         Err(QueryError::NodeNotFoundError(format!(
@@ -96,23 +96,10 @@ impl DCSweepResult {
 
         //println!("Curr : {:?} Element asked for : {} step asked : {}",self.terminal_currents , element.uid_name() , step);
  
-        if terminal_index == 0 {
-            return Err(QueryError::FetchIndexOutOfRangeError(
-                "The index must be greater than or equal to 1".to_string(),
-            ));
-        }
-
-         if step == 0  {
-                    return Err(QueryError::FetchIndexOutOfRangeError(format!(
-                        "The given step : {} is not found in result dataframe",
-                        step
-                    )));
-        }
-
         if let Some(current) = self.terminal_currents.get(&element.core().uid_name) {
             if current.len() == 1 {
                
-                if terminal_index > current[0].len() {
+                if terminal_index >= current[0].len() {
                     return Err(QueryError::FetchIndexOutOfRangeError(format!(
                         "Can not fetch the current of terminal index : {} in an element of {} terminals",
                         terminal_index,
@@ -120,26 +107,26 @@ impl DCSweepResult {
                     )));
                 }
 
-                return Ok(current[0][terminal_index - 1]);
+                return Ok(current[0][terminal_index]);
             }
 
-            if step > current.len() {
+            if step >= current.len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
                     "The given step : {} is not found in result dataframe",
                     step
                 )));
             }
 
-            if terminal_index > current[step - 1].len() {
+            if terminal_index >= current[step].len() {
                 return Err(QueryError::FetchIndexOutOfRangeError(format!(
                     "Can not fetch the current of terminal index : {} in an element of {} terminals",
                     terminal_index,
-                    current[step - 1].len()
+                    current[step].len()
                 )));
             }
 
 
-            return Ok(current[step - 1][terminal_index - 1]);
+            return Ok(current[step][terminal_index]);
         }
 
   

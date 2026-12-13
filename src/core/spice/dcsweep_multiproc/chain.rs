@@ -3,7 +3,7 @@
 // 1. Writing it to disk
 // 2. Fetching data
 
-use std::{fs, path::Path, sync::Arc, time::Duration};
+use std::{fs, iter::Enumerate, path::Path, sync::Arc, time::Duration};
 use uuid::Uuid;
 
 use crate::{core::spice::{executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, helpers::SimError}, reader::{Variable, VariableType, fetch_real}}, graph::elements::{Element, ElementType, Graph}};
@@ -16,7 +16,24 @@ pub enum  ErrorStage {
     ParseErr(SimError) // Fetching fails
 } 
 
-fn sweep_writer(graph : &Arc<Graph> , replacing_value : f64 , replacing_node_uuid : &String) -> (String,String) {
+fn sweep_writer(graph : &Arc<Graph> , replacing_value_index : usize , replacing_value : f64 , replacing_element_name : &String) -> (String,String) {
+    
+    /* 
+    Writes netlist with varying values
+
+    @Args :
+
+        graph : Arc Clone of the graph to be simulated
+        replacing_value_index : The value index to replace (for basic elements it is 0 only)
+        replacing_value : the value to replace with
+        replacing_element_uuid : the element uuid whose value to be overwritten
+     */
+
+    // 0. get element handle
+    let ehandle = graph.element_by_name(replacing_element_name).unwrap();
+
+    
+    
     // Make the buffer to store the result
     let mut file_buffer = "".to_string();
 
@@ -32,11 +49,16 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value : f64 , replacing_node_uui
         // push to the save all line also
 
         // Handle the value as per requirement
-        if ele.uid_name() == replacing_node_uuid {
-            file_buffer.push_str(&&ele.netlist_line(graph.gnd_node.as_ref(),Some(replacing_value)));
+        if ele.uid_name() == replacing_element_name {
+
+            // 1. make the variable vector
+            let mut variables = ehandle.variables();
+            variables[replacing_value_index] = replacing_value;
+
+            file_buffer.push_str(&ele.netlist_line(graph.gnd_node.as_ref(),Some(variables)));
         }
         else {
-            file_buffer.push_str(&&ele.netlist_line(graph.gnd_node.as_ref(),None));
+            file_buffer.push_str(&ele.netlist_line(graph.gnd_node.as_ref(),None));
         }
 
         file_buffer.push('\n');
@@ -68,7 +90,7 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value : f64 , replacing_node_uui
 }
 
 
-pub fn chain<E: Element + 'static + ?Sized>(graph : &Arc<Graph>, ele : &Arc<E> , value_place : f64 , working_dir : impl Into<String>, ngspice_exe :impl Into<String> , exec_timeout : Duration) -> Result<DCSweepResult,ErrorStage> {
+pub fn chain<E: Element + 'static + ?Sized>(graph : &Arc<Graph>, ele : &Arc<E>, variable_index : usize , value_place : f64 , working_dir : impl Into<String>, ngspice_exe :impl Into<String> , exec_timeout : Duration) -> Result<DCSweepResult,ErrorStage> {
 
     /* 
     @Args : 1. string_parts = Vector of string containing the parts that will be combined
@@ -80,7 +102,7 @@ pub fn chain<E: Element + 'static + ?Sized>(graph : &Arc<Graph>, ele : &Arc<E> ,
      */
 
     // Combine the string parts by joining with the value
-    let (string_file , uid ) = sweep_writer(&graph, value_place, &ele.uid_name().to_string());
+    let (string_file , uid ) = sweep_writer(&graph, variable_index, value_place, &ele.name().to_string());
 
 
     // 1. write the file to disk . if I/O error return the error message

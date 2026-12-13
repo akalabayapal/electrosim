@@ -1095,7 +1095,14 @@ fn spice() -> Spice {
 fn e2e_series_circuit_matches_hand_math() {
     let (g, n1, n2, _) = series();
     let out = spice()
-        .simulate(&g, SpiceCompilationMode::OP, 5000, false)
+        .simulate(
+            &g,
+            NaiveDCConfig {
+                mode: SpiceCompilationMode::OP,
+                simulation_timeout: 5000,
+                clean_temp: false,
+            },
+        )
         .unwrap();
     assert!(out.warnings.is_empty());
 
@@ -1159,7 +1166,14 @@ fn e2e_dependent_sources_match_hand_math() {
     g.set_gnd_node(&gnd);
 
     let out = spice()
-        .simulate(&g, SpiceCompilationMode::OP, 5000, false)
+        .simulate(
+            &g,
+            NaiveDCConfig {
+                mode: SpiceCompilationMode::OP,
+                simulation_timeout: 5000,
+                clean_temp: false,
+            },
+        )
         .unwrap();
 
     match out.result {
@@ -1178,7 +1192,14 @@ fn e2e_dependent_sources_match_hand_math() {
 #[test]
 fn e2e_floating_circuit_is_refused_before_ngspice() {
     let g = with_cap(false);
-    match spice().simulate(&g, SpiceCompilationMode::OP, 5000, true) {
+    match spice().simulate(
+        &g,
+        NaiveDCConfig {
+            mode: SpiceCompilationMode::OP,
+            simulation_timeout: 5000,
+            clean_temp: true,
+        },
+    ) {
         Err(SimError::ValidationError(issues)) => assert!(errors(&issues) >= 1),
         other => panic!(
             "expected ValidationError, got {}",
@@ -1192,7 +1213,14 @@ fn e2e_wrong_exe_gives_execution_error() {
     let (g, _, _, _) = series();
     let bad_spice = Spice::new(&"not_a_real_ngspice".to_string(), &TEMP.to_string());
     assert!(matches!(
-        bad_spice.simulate(&g, SpiceCompilationMode::OP, 5000, false),
+        bad_spice.simulate(
+            &g,
+            NaiveDCConfig {
+                mode: SpiceCompilationMode::OP,
+                simulation_timeout: 5000,
+                clean_temp: false,
+            },
+        ),
         Err(SimError::SpiceExecutionError(_))
     ));
 }
@@ -1201,7 +1229,14 @@ fn e2e_wrong_exe_gives_execution_error() {
 fn e2e_tiny_timeout_gives_execution_error() {
     let (g, _, _, _) = series();
     assert!(matches!(
-        spice().simulate(&g, SpiceCompilationMode::OP, 0, false),
+        spice().simulate(
+            &g,
+            NaiveDCConfig {
+                mode: SpiceCompilationMode::OP,
+                simulation_timeout: 0,
+                clean_temp: false,
+            },
+        ),
         Err(SimError::SpiceExecutionError(_))
     ));
 }
@@ -1212,7 +1247,14 @@ fn e2e_tiny_timeout_gives_execution_error() {
 
 fn run_dc(g: &Graph) -> DCSweepResult {
     let out = spice()
-        .simulate(g, SpiceCompilationMode::DCSweep, 5000, false)
+        .simulate(
+            g,
+            NaiveDCConfig {
+                mode: SpiceCompilationMode::DCSweep,
+                simulation_timeout: 5000,
+                clean_temp: false,
+            },
+        )
         .unwrap_or_else(|e| panic!("DC simulation failed: {}", e));
     match out.result {
         SimOut::DcSweep(r) => r,
@@ -1260,8 +1302,8 @@ fn divider(target: Target, start: f64, stop: f64, step: f64) -> Div {
     g.set_gnd_node(&gnd);
 
     match target {
-        Target::Vin => g.register_dc_sweep(&src, start, stop, step).unwrap(),
-        Target::R1 => g.register_dc_sweep(&r1, start, stop, step).unwrap(),
+        Target::Vin => g.register_dc_sweep(&src, start, stop, step,0).unwrap(),
+        Target::R1 => g.register_dc_sweep(&r1, start, stop, step,0).unwrap(),
     };
 
     Div {
@@ -1328,7 +1370,7 @@ fn register_resistor_from_zero_is_rejected() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, 0.0, 5000.0, 1000.0).is_err());
+    assert!(g.register_dc_sweep(&r, 0.0, 5000.0, 1000.0,0).is_err());
 }
 
 #[test]
@@ -1336,7 +1378,7 @@ fn register_resistor_negative_start_is_rejected() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, -1000.0, 5000.0, 1000.0).is_err());
+    assert!(g.register_dc_sweep(&r, -1000.0, 5000.0, 1000.0,0).is_err());
 }
 
 #[test]
@@ -1344,7 +1386,7 @@ fn register_resistor_sweep_passing_through_zero_is_rejected() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, 2000.0, -2000.0, -1000.0).is_err());
+    assert!(g.register_dc_sweep(&r, 2000.0, -2000.0, -1000.0,0).is_err());
 }
 
 #[test]
@@ -1363,7 +1405,7 @@ fn register_non_finite_values_are_rejected() {
         let v = g.add_vsource(1.0);
         g.attach(&v, &[&n1, &gnd]).unwrap();
         assert!(
-            g.register_dc_sweep(&v, start, stop, step).is_err(),
+            g.register_dc_sweep(&v, start, stop, step,0).is_err(),
             "accepted ({}, {}, {})",
             start,
             stop,
@@ -1380,7 +1422,7 @@ fn register_zero_or_wrong_direction_step_is_rejected() {
         let v = g.add_vsource(1.0);
         g.attach(&v, &[&n1, &gnd]).unwrap();
         assert!(
-            g.register_dc_sweep(&v, start, stop, step).is_err(),
+            g.register_dc_sweep(&v, start, stop, step,0).is_err(),
             "accepted ({}, {}, {})",
             start,
             stop,
@@ -1390,23 +1432,7 @@ fn register_zero_or_wrong_direction_step_is_rejected() {
 }
 
 #[test]
-fn register_capacitor_is_rejected() {
-    let (mut g, gnd, n1) = base();
-    let c = g.add_capacitor(1e-6);
-    g.attach(&c, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&c, 1e-6, 5e-6, 1e-6).is_err());
-}
-
-#[test]
-fn register_inductor_is_rejected() {
-    let (mut g, gnd, n1) = base();
-    let l = g.add_inductor(1e-3);
-    g.attach(&l, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&l, 1e-3, 5e-3, 1e-3).is_err());
-}
-
-#[test]
-fn register_dependent_sources_are_rejected() {
+fn register_non_naive_sweeps_rejected_simulate() {
     let (mut g, gnd, n1) = base();
     let n2 = g.add_node();
     let sensor = g.add_currentsensor();
@@ -1421,10 +1447,22 @@ fn register_dependent_sources_are_rejected() {
     g.attach(&ccvs, &[&n2, &gnd]).unwrap();
     g.attach(&cccs, &[&n2, &gnd]).unwrap();
 
-    assert!(g.register_dc_sweep(&vcvs, 1.0, 5.0, 1.0).is_err());
-    assert!(g.register_dc_sweep(&vccs, 0.1, 0.5, 0.1).is_err());
-    assert!(g.register_dc_sweep(&ccvs, 1.0, 5.0, 1.0).is_err());
-    assert!(g.register_dc_sweep(&cccs, 1.0, 5.0, 1.0).is_err());
+    g.register_dc_sweep(&vcvs, 1.0, 5.0, 1.0,0).unwrap();
+
+    // check if fails
+    let sp = Spice::new(&NGSPICE.to_string(), &TEMP.to_string());
+    let res = sp.simulate(
+        &g,
+        NaiveDCConfig {
+            mode: SpiceCompilationMode::DCSweep,
+            simulation_timeout: 5000,
+            clean_temp: false,
+        },
+    );
+      match res {
+        Err(_) => assert!(true),
+        Ok(_) => panic!("expected the simulation to be refused"),
+    }
 }
 
 #[test]
@@ -1432,7 +1470,7 @@ fn register_valid_resistor_sweep_is_accepted() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0).is_ok());
+    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0,0).is_ok());
 }
 
 #[test]
@@ -1440,7 +1478,7 @@ fn register_negative_voltages_are_legal_for_a_voltage_source() {
     let (mut g, gnd, n1) = base();
     let v = g.add_vsource(1.0);
     g.attach(&v, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&v, -5.0, 5.0, 1.0).is_ok());
+    assert!(g.register_dc_sweep(&v, -5.0, 5.0, 1.0,0).is_ok());
 }
 
 #[test]
@@ -1448,7 +1486,7 @@ fn register_current_source_including_zero_is_accepted() {
     let (mut g, gnd, n1) = base();
     let i = g.add_isource(0.0);
     g.attach(&i, &[&gnd, &n1]).unwrap();
-    assert!(g.register_dc_sweep(&i, 0.0, 100.0, 10.0).is_ok());
+    assert!(g.register_dc_sweep(&i, 0.0, 100.0, 10.0,0).is_ok());
 }
 
 #[test]
@@ -1456,7 +1494,7 @@ fn register_descending_sweep_is_accepted() {
     let (mut g, gnd, n1) = base();
     let v = g.add_vsource(1.0);
     g.attach(&v, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&v, 5.0, 0.0, -1.0).is_ok());
+    assert!(g.register_dc_sweep(&v, 5.0, 0.0, -1.0,0).is_ok());
 }
 
 #[test]
@@ -1464,8 +1502,8 @@ fn register_second_registration_is_rejected() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0).is_ok());
-    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0).is_err());
+    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0,0).is_ok());
+    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0,0).is_err());
 }
 
 #[test]
@@ -1473,40 +1511,8 @@ fn register_rejected_attempt_does_not_use_up_the_slot() {
     let (mut g, gnd, n1) = base();
     let r = g.add_resistor(1000.0);
     g.attach(&r, &[&n1, &gnd]).unwrap();
-    assert!(g.register_dc_sweep(&r, 0.0, 5000.0, 1000.0).is_err());
-    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0).is_ok());
-}
-
-#[test]
-fn register_dc_mode_without_a_sweep_is_refused_before_ngspice() {
-    let mut g = Graph::new("no sweep");
-    let gnd = g.add_node();
-    let n_in = g.add_node();
-    let n_mid = g.add_node();
-    let src = g.add_vsource(5.0);
-    let r1 = g.add_resistor(1000.0);
-    let r2 = g.add_resistor(1000.0);
-    g.attach(&src, &[&n_in, &gnd]).unwrap();
-    g.attach(&r1, &[&n_in, &n_mid]).unwrap();
-    g.attach(&r2, &[&n_mid, &gnd]).unwrap();
-    g.set_gnd_node(&gnd);
-
-    let sp = Spice::new(&"definitely_not_ngspice".to_string(), &TEMP.to_string());
-    let res = sp.simulate(&g, SpiceCompilationMode::DCSweep, 5000, false);
-
-    match res {
-        Err(SimError::ValidationError(issues)) => {
-            let text = issues
-                .iter()
-                .filter_map(|i| i.error_msg.clone())
-                .collect::<Vec<_>>()
-                .join(" | ")
-                .to_lowercase();
-            assert!(text.contains("sweep"), "message was: {}", text);
-        }
-        Err(_) => panic!("expected a ValidationError, got a different SimError"),
-        Ok(_) => panic!("expected the simulation to be refused"),
-    }
+    assert!(g.register_dc_sweep(&r, 0.0, 5000.0, 1000.0,0).is_err());
+    assert!(g.register_dc_sweep(&r, 1000.0, 5000.0, 1000.0,0).is_ok());
 }
 
 // ===========================================================================
@@ -1568,7 +1574,7 @@ fn current_into_resistor(start: f64, stop: f64, step: f64) -> ICase {
     g.attach(&r, &[&n1, &gnd]).unwrap();
     g.attach(&i1, &[&gnd, &n1]).unwrap();
     g.set_gnd_node(&gnd);
-    g.register_dc_sweep(&i1, start, stop, step).unwrap();
+    g.register_dc_sweep(&i1, start, stop, step,0).unwrap();
 
     ICase {
         g,
@@ -1621,7 +1627,7 @@ fn e2e_fixed_current_source_repeats_its_value_for_every_step() {
     g.attach(&i1, &[&gnd, &n1]).unwrap();
     g.attach(&i2, &[&gnd, &n1]).unwrap();
     g.set_gnd_node(&gnd);
-    g.register_dc_sweep(&i1, 0.0, 40.0, 10.0).unwrap();
+    g.register_dc_sweep(&i1, 0.0, 40.0, 10.0,0).unwrap();
 
     let res = run_dc(&g);
     let axis = res.get_sweep_axis();

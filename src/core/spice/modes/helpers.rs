@@ -67,17 +67,15 @@ pub fn parse_current_name(inp: &String) -> Option<String> {
     None
 }
 
-pub fn resolve_node<'a>(graph: &'a Graph, key: &str) -> Result<&'a Arc<Node>, SimError> {
+pub fn resolve_node<'a>(graph: &'a Graph, key: &str) -> Result<Arc<Node>, SimError> {
     if key == "0" {
         if let Some(gnd) = &graph.gnd_node {
-            return Ok(gnd);
+            return Ok(gnd.clone());
         }
     }
 
     graph
-        .nodes
-        .iter()
-        .find(|n| n.name.eq_ignore_ascii_case(key))
+        .node_by_name(key)
         .ok_or_else(|| {
             SimError::RuntimeParseError(format!(
                 "Can not parse the raw dataframe as the node : {} \
@@ -97,17 +95,17 @@ pub fn handle_independent_of_raw_terminal_currents(
     raw: &HashMap<String, Variable>,
     terminal_curr: &mut HashMap<String, Vec<Vec<f64>>>,
 ) -> Result<bool, SimError> {
-    for ele_name in graph.elements_current_no_raw().iter() {
-        let element = graph.element_by_name(ele_name).unwrap();
+    for ele_uid in graph.elements_current_independent_of_simulation().iter() {
+        let element = graph.element_by_name(ele_uid).unwrap();
 
-        match element.terminal_currents(raw, ele_name) {
+        match element.terminal_currents(raw, ele_uid) {
             Ok(curr_vec) => {
                 terminal_curr.insert(element.uid_name().to_string(), curr_vec);
             }
             Err(err) => {
                 return Err(SimError::RuntimeParseError(format!(
                     "Can not extract terminal currents around element name : {} due to error: {}",
-                    ele_name, err
+                    ele_uid, err
                 )));
             }
         }
@@ -143,6 +141,8 @@ pub fn handle_current_variable(
     dc_sweep_val_vec: &mut Vec<f64>,
     is_dc_sweep: bool,
 ) -> Result<bool, SimError> {
+
+
     let mut name_ele = key.clone();
 
     if key.starts_with("@") {

@@ -75,8 +75,9 @@ pub trait Element : Send + Sync {
 
     fn probes(&self) -> Vec<String>; // extra vectors for the `save` line . [The ngspice do not save all auto we need to mention]
 
-    fn allow_value(&self) -> (bool,bool,ValueType);
+    fn allow_value(&self) -> (bool,bool,ValueType); // will be retarded soon .........
 
+    fn variables(&self) ->  Vec<f64> {vec![self.value()]} // for the simple elements it is having only one value
 
     // Current INTO the element at each terminal, in terminal order. Parses the current in it's terminal 
     fn terminal_currents(&self, raw: &HashMap<String, Variable> , key : &String) -> Result<Vec<Vec<f64>>, String>;
@@ -100,7 +101,18 @@ pub trait Element : Send + Sync {
 
     
     // This is the method called to get eq. Element string . Ex : R1 N1 N2 Value
-    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<Vec<f64>>) -> String {
+        
+        /*
+        
+        gnd : gives the groud node
+        value : this is a vector of variables that can be accepted externally.
+        for simple elements value is a single value multiplier or value .
+        for complicated elements this can be anything else .
+        
+         */
+
+
     let nodes: Vec<String> = self.core().nodes.borrow().iter()
         .map(|n| match gnd {
             Some(g) if Arc::ptr_eq(g, n) => "0".to_string(),
@@ -109,7 +121,7 @@ pub trait Element : Send + Sync {
         .collect();
 
     if !value.is_none() {
-        return format!("{} {} {}", self.name(), nodes.join(" "), value.unwrap());
+        return format!("{} {} {}", self.name(), nodes.join(" "), value.unwrap()[0]);
     }
     format!("{} {} {}", self.name(), nodes.join(" "), self.value_text())
 }
@@ -129,13 +141,13 @@ pub struct Graph {
     pub name : String,
     pub elements: Vec<Arc<dyn Element>>,
     elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
-    node_names : HashSet<String>, // For O(1) look-ups for the node elements
+    node_names : HashMap<String , usize>, // For O(1) look-ups for the node elements
     current_holding_ele :HashSet<String>, // Contains name of elements that has there own current
     pub nodes: Vec<Arc<Node>>,
     pub gnd_node: Option<Arc<Node>>,
     pub counters: HashMap<char, usize>, // one counter per name prefix: R, C, L, V, N
     dc_sweep : Option<Arc<dyn Element>>,
-    sweep : (f64,f64,f64)
+    sweep : (f64,f64,f64,usize)
 }
 
 
@@ -148,14 +160,14 @@ impl Graph {
             nodes: Vec::new(), 
             gnd_node: None, counters: HashMap::new() , 
             elements_index : HashMap::new() ,
-            node_names : HashSet::new() ,
+            node_names : HashMap::new() ,
             current_holding_ele : HashSet::new(),
             dc_sweep : None,
-            sweep : (0.0,0.0,0.0)
+            sweep : (0.0,0.0,0.0,0)
          }
     }
 
-    pub fn register_dc_sweep<E: Element + 'static>(&mut self,element : &Arc<E> , start : f64 , stop : f64 , step : f64) ->Result<bool,String>{
+    pub fn register_dc_sweep<E: Element + 'static>(&mut self,element : &Arc<E> , start : f64 , stop : f64 , step : f64 , variable_index : usize) ->Result<bool,String>{
 
         if !self.dc_sweep.is_none() {
             return Err(format!("Already registered sweep with respect to element : {} ({})",
@@ -171,6 +183,12 @@ impl Graph {
                 "Element {} does not belong to this graph.",
                 element.name()
             ));
+        }
+
+        // check if the variable index is in bounds
+        let var_len = element.variables().len();
+        if (var_len <= variable_index) {
+            return  Err(format!("The variable index of : {} exceeds number of variable for a ElementType : {} which has {} variables .",variable_index,element.kind_name(),var_len));
         }
 
         // validate them
@@ -197,24 +215,24 @@ impl Graph {
             } 
 
             self.dc_sweep = Some(Arc::<E>::clone(element));
-            self.sweep = (start,stop,step);
+            self.sweep = (start,stop,step,variable_index);
             return Ok(true);
 
         }
       
         self.dc_sweep = Some(Arc::<E>::clone(element));
-        self.sweep = (start,stop,step);
+        self.sweep = (start,stop,step,variable_index);
         return Ok(true);
 
 
     }
 
-    pub fn get_sweep(&self) -> Option<(Arc<dyn Element> , f64 , f64 , f64)> {
+    pub fn get_sweep(&self) -> Option<(Arc<dyn Element> , f64 , f64 , f64 , usize)> {
         if self.dc_sweep.is_none() {
             return None;
         }
 
-        return Some((Arc::clone(self.dc_sweep.as_ref().unwrap()),self.sweep.0,self.sweep.1,self.sweep.2));
+        return Some((Arc::clone(self.dc_sweep.as_ref().unwrap()),self.sweep.0,self.sweep.1,self.sweep.2,self.sweep.3));
     }
 
     pub fn push_element(&mut self, e: Arc<dyn Element>) {
@@ -230,18 +248,31 @@ impl Graph {
         return self.elements_index.get(name).map(|&i| &self.elements[i]);
     }
 
-    pub fn elements_current_no_raw(&self) -> &HashSet<String> {
+    pub fn elements_current_independent_of_simulation(&self) -> &HashSet<String> {
         return &self.current_holding_ele;
     }
 
     pub fn push_node(&mut self , e : Arc<Node>) {
 
-        self.node_names.insert(e.uid_name.to_string());
+        self.node_names.insert(e.name.to_string(),self.nodes.len());
         self.nodes.push(e);  
 
     }
 
-    pub fn node_exists(&self , name : &String) -> bool {
-        return self.node_names.contains(name);
+    pub fn node_exists_by_name(&self , name : &String) -> bool {
+        return self.node_names.contains_key(name);
+    }
+
+    pub  fn node_by_name(&self , name : &str) -> Option<Arc<Node>>{
+
+
+        let index = self.node_names.get(name);
+        
+        if index.is_none() {
+            return None;
+        }
+
+        return Some(self.nodes[*index.unwrap()].clone());
+
     }
 }

@@ -7,7 +7,7 @@ use crate::{
     },
     graph::elements::{Element, Graph, Node},
 };
-
+ 
 pub struct OpResult {
     pub node_voltages: HashMap<String, Vec<f64>>,          // node.uid_name -> volts
     pub terminal_currents: HashMap<String, Vec<Vec<f64>>>, // element.name -> amps
@@ -81,22 +81,16 @@ impl OpResult {
         element: &Arc<E>,
         terminal_index: usize,
     ) -> Result<f64, QueryError> {
-        if terminal_index == 0 {
-            return Err(QueryError::FetchIndexOutOfRangeError(
-                "The index must be greater than or equal to 1".to_string(),
-            ));
-        }
-
         if let Some(steps) = self.terminal_currents.get(element.uid_name()) {
             if let Some(current) = steps.first() {
-                if current.len() < terminal_index {
+                if terminal_index >= current.len() {
                     return Err(QueryError::FetchIndexOutOfRangeError(format!(
                         "Can not fetch the current of terminal index : {} in an element of {} terminals",
                         terminal_index,
                         current.len()
                     )));
                 }
-                return Ok(current[terminal_index - 1]);
+                return Ok(current[terminal_index]);
             }
         }
 

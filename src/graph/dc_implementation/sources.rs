@@ -112,7 +112,7 @@ impl Element for VCVSource {
         let mut issues = Vec::new();
 
         for dep in [&self.dep_node_1, &self.dep_node_2] {
-            if !graph.node_exists(&dep.uid_name) {
+            if !graph.node_exists_by_name(&dep.name) {
                 issues.push(BaseReturnValidation {
                     is_error: true,
                     error_type: Some(ErrorType::WiringIssue),
@@ -136,7 +136,7 @@ impl Element for VCVSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<Vec<f64>>) -> String {
         let resolve = |n: &Arc<Node>| match gnd {
             Some(g) if Arc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
@@ -160,7 +160,7 @@ impl Element for VCVSource {
             nodes.join(" "),
             resolve(&self.dep_node_1),
             resolve(&self.dep_node_2),
-            value.unwrap()
+            value.unwrap()[0]
         ); 
 
 
@@ -188,7 +188,7 @@ impl Element for VCCSource {
         let mut issues = Vec::new();
 
         for dep in [&self.dep_node_1, &self.dep_node_2] {
-            if !graph.node_exists(&dep.uid_name) {
+            if !graph.node_exists_by_name(&dep.name) {
                 issues.push(BaseReturnValidation {
                     is_error: true,
                     error_type: Some(ErrorType::WiringIssue),
@@ -212,7 +212,7 @@ impl Element for VCCSource {
         issues
     }
 
-    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64> ) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<Vec<f64>> ) -> String {
         let resolve = |n: &Arc<Node>| match gnd {
             Some(g) if Arc::ptr_eq(n, g) => "0".to_string(),
             _ => n.name.clone(),
@@ -238,7 +238,7 @@ impl Element for VCCSource {
             nodes.join(" "),
             resolve(&self.dep_node_1),
             resolve(&self.dep_node_2),
-            value.unwrap()
+            value.unwrap()[0]
         )
 
     }
@@ -285,7 +285,7 @@ impl Element for CCVSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64>) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<Vec<f64>>) -> String {
 
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
@@ -298,7 +298,7 @@ impl Element for CCVSource {
         
         return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier);
         }
-        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap());
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap()[0]);
     }
 }
 
@@ -343,7 +343,7 @@ impl Element for CCCSource {
         two_terminal(raw, key)
     }
 
-    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<f64> ) -> String {
+    fn netlist_line(&self, gnd: Option<&Arc<Node>> , value : Option<Vec<f64>> ) -> String {
         let nodes: Vec<String> = self.core().nodes.borrow().iter()
             .map(|n| match gnd {
                 Some(g) if Arc::ptr_eq(g, n) => "0".to_string(),
@@ -355,7 +355,7 @@ impl Element for CCCSource {
         
         return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), self.multiplier);
         }
-        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap());
+        return format!("{} {} {} {}", self.name(), nodes.join(" "), self.controlling_current_sensor.name(), value.unwrap()[0]);
     }
 }
 

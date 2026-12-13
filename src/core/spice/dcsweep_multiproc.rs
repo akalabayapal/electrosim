@@ -87,16 +87,6 @@ pub struct DCSweepMPResult {
     compile_uid: String,     // which compile produced this
 }
 
-/// Converts a 1-based step into the 0-based map key without underflow.
-fn step_to_key(step: usize) -> Result<u64, QueryError> {
-    match step.checked_sub(1) {
-        Some(k) => Ok(k as u64),
-        None => Err(QueryError::FetchIndexOutOfRangeError(
-            "The step must be greater than or equal to 1".to_string(),
-        )),
-    }
-}
-
 impl DCSweepMPResult {
     pub fn new(reports: _DCSweepReport, gnd_uid: String, compile_uid: String) -> Self {
         Self {
@@ -107,7 +97,7 @@ impl DCSweepMPResult {
     }
 
     pub fn get_node_voltage(&self, node: &Arc<Node>, step: usize) -> Result<f64, QueryError> {
-        let key = step_to_key(step)?;
+        let key = step as u64;
 
         let map = self.reports.reports.borrow();
         let report = match map.get(&key) {
@@ -120,7 +110,7 @@ impl DCSweepMPResult {
             }
         };
 
-        match report.get_node_voltage(node, 1) {
+        match report.get_node_voltage(node, 0) {
             Ok(val) => Ok(val),
             // patch the fetch-index error message to show the correct step
             Err(QueryError::FetchIndexOutOfRangeError(_)) => {
@@ -139,13 +129,7 @@ impl DCSweepMPResult {
         terminal_index: usize,
         step: usize,
     ) -> Result<f64, QueryError> {
-        if terminal_index == 0 {
-            return Err(QueryError::FetchIndexOutOfRangeError(
-                "The index must be greater than or equal to 1".to_string(),
-            ));
-        }
-
-        let key = step_to_key(step)?;
+        let key = step as u64;
 
         let map = self.reports.reports.borrow();
         let report = match map.get(&key) {
@@ -158,7 +142,7 @@ impl DCSweepMPResult {
             }
         };
 
-        match report.get_terminal_current(element, terminal_index, 1) {
+        match report.get_terminal_current(element, terminal_index, 0) {
             Ok(value) => Ok(value),
             Err(QueryError::FetchIndexOutOfRangeError(error)) => {
                 if !error.starts_with("The given step") {

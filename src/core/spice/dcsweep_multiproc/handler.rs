@@ -23,6 +23,7 @@ fn thread_evoke(
     start_val: f64,
     count: u64, // number of points for this thread (integer, no float compare)
     step: f64,
+    variable_index : usize,
     base_num: u64, // base index used to compute hashmap keys
     th_number: u64,
     res_map: Arc<SyncCell<HashMap<u64, DCSweepResult>>>,
@@ -42,6 +43,7 @@ fn thread_evoke(
         let handle = chain(
             &thconfig.graph_pointer,
             &thconfig.ele, // element we are sweeping
+            variable_index,
             val,
             wdir.to_string_lossy(),       // the working dir
             thconfig.ngspice_exe.clone(), // exe
@@ -76,6 +78,7 @@ fn thread_launcher(
     starting_val: f64,
     count: u64,
     step: f64,
+    variable_index : usize,
     th_number: u64,
     res_vector: &Arc<SyncCell<HashMap<u64, DCSweepResult>>>,
 ) -> JoinHandle<ThreadReturn> {
@@ -83,7 +86,7 @@ fn thread_launcher(
     let res_v = Arc::clone(res_vector);
 
     thread::spawn(move || {
-        thread_evoke(&th_cfg, starting_val, count, step, base_num, th_number, res_v)
+        thread_evoke(&th_cfg, starting_val, count, step,variable_index, base_num, th_number, res_v)
     })
 }
 
@@ -93,6 +96,7 @@ pub fn thread_scheduler(
     stop_val: f64,
     k_max: u64,
     step: f64,
+    variable_index : usize
 ) -> _DCSweepReport {
     let result_storage = Arc::new(SyncCell::new(HashMap::<u64, DCSweepResult>::new()));
 
@@ -140,6 +144,7 @@ pub fn thread_scheduler(
             chunk_start,
             num_launch,
             step,
+            variable_index,
             report.threads_launched,
             &result_storage,
         ));

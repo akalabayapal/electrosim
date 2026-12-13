@@ -42,7 +42,7 @@ pub fn validate_node_existance_and_unused_elements(graph: &Graph) -> Vec<BaseRet
         }
         for node in element.core().nodes.borrow().iter() {
 
-            if !graph.node_exists(&node.uid_name)
+            if !graph.node_exists_by_name(&node.name)
             {
 
                  issues.push(BaseReturnValidation {
