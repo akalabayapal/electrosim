@@ -6,13 +6,15 @@ pub mod reader;
 
 use uuid::Uuid;
 
+
+
 use crate::{
     core::spice::{
         compiler::compile_spice_op,
         dcsweep_multiproc::{DCSweepMPResult, ThreadConfig, handler::thread_scheduler},
         executor::execute_spice_netlist,
         modes::{dc_sweep_mode::DCSweepResult, op_mode::OpResult},
-        reader::{Variable, fetch_real},
+        reader::reader_dc::{Variable, fetch_real},
     },
     graph::elements::{ElementType, Graph},
     validation::{op::run_validation_dc, validation_return::BaseReturnValidation},
@@ -92,18 +94,12 @@ fn simulate_dc(graph: &Graph,spice_obj: &Spice,simulation_timeout: u64,clean_tem
 
         SpiceCompilationMode::OP => {
 
-            match graph.get_sweep() {
-                Some(_) => {
+            if graph.get_sweep().is_some() {
 
-                    return Err(SimError::WrongExecutionMode(format!(
+                return Err(SimError::WrongExecutionMode(format!(
                             "OP mode analysis do not support a DC-Sweep. Please choose a DCSweep analysis (naive or multiprocess) or remove the registered sweep" 
                         )));
-
-                }
-                None => {}
             }
-
-
 
             SimOut::Op(OpResult::from_raw(
             spice_obj.fetch(uid).map_err(SimError::ParseError)?,
@@ -285,13 +281,10 @@ impl Spice {
         config: MultiProcDCConfig,
     ) -> Result<SimResult, SimError> {
         // Specifically used for sweeping elements using multiproc chain
-        match graph.get_sweep() {
-            Some(_) => {}
-            None => {
-                return Err(SimError::WrongExecutionMode(format!(
+        if graph.get_sweep().is_none() {
+            return Err(SimError::WrongExecutionMode(format!(
                     "Use a OP mode analysis as no registered dc sweep found"
                 )));
-            }
         }
 
         let sweep = graph.get_sweep().unwrap();

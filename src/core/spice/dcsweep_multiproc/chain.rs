@@ -6,7 +6,7 @@
 use std::{fs, iter::Enumerate, path::Path, sync::Arc, time::Duration};
 use uuid::Uuid;
 
-use crate::{core::spice::{executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, helpers::SimError}, reader::{Variable, VariableType, fetch_real}}, graph::elements::{Element, ElementType, Graph}};
+use crate::{core::spice::{executor::execute_spice_netlist, modes::{dc_sweep_mode::DCSweepResult, helpers::SimError}, reader::reader_dc::{Variable, VariableType, fetch_real}}, graph::elements::{Element, ElementType, Graph}};
 
 #[derive(Debug)]
 pub enum  ErrorStage {
@@ -49,12 +49,11 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value_index : usize , replacing_
         // push to the save all line also
 
         // Handle the value as per requirement
-        if ele.uid_name() == replacing_element_name {
+        if ele.name() == replacing_element_name {
 
             // 1. make the variable vector
             let mut variables = ehandle.variables();
             variables[replacing_value_index] = replacing_value;
-
             file_buffer.push_str(&ele.netlist_line(graph.gnd_node.as_ref(),Some(variables)));
         }
         else {
@@ -73,7 +72,7 @@ fn sweep_writer(graph : &Arc<Graph> , replacing_value_index : usize , replacing_
     file_buffer.push_str("\n\n\n");
 
     // write the .op control modes
-    file_buffer.push_str(&".control\n   set filetype=ascii\n");
+    file_buffer.push_str(&".control\n");
 
     // Put the save all command
     file_buffer.push_str(&format!("   save all {}\n", save_all_line));

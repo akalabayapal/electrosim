@@ -40,7 +40,7 @@ pub fn compile_spice_op(graph : &Graph , temp_dir : &String) -> Result<String,st
     file_buffer.push_str("\n\n\n");
 
     // write the .op control modes
-    file_buffer.push_str(&".control\n   set filetype=ascii\n");
+    file_buffer.push_str(&".control\n");
 
     // Put the save all command
     file_buffer.push_str(&format!("   save all {}\n", save_all_line));

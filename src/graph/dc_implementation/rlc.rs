@@ -5,7 +5,7 @@ use std::{
     };
 
 use crate::{
-    core::spice::reader::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, ValueType}
+    core::spice::reader::reader_dc::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, ValueType}
 };
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)

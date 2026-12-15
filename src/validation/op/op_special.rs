@@ -2,7 +2,7 @@
 /*
 1 . Every node needs to somehow reach to the GND via some path
 */
-use crate::{core::spice::reader::Variable, 
+use crate::{core::spice::reader::reader_dc::Variable, 
 graph::elements::{DcBehavior, ElementType, Graph, Node},
 validation::{ validation_return::{BaseReturnValidation, ErrorType::{self}}}};
 

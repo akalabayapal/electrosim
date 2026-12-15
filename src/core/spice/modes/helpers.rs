@@ -2,7 +2,7 @@ use core::fmt;
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{
-    core::spice::reader::Variable,
+    core::spice::reader::reader_dc::Variable,
     graph::elements::{Graph, Node},
     validation::validation_return::BaseReturnValidation,
 };

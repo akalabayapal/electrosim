@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use crate::{
     core::{
     
-        spice::{reader::{Variable, VariableType},modes::helpers::*}
+        spice::{reader::reader_dc::{Variable, VariableType},modes::helpers::*}
     },
     graph::elements::{Element, Graph, Node},
 };

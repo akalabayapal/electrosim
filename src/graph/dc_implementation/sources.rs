@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ptr, sync::Arc};
 
-use crate::{core::spice::reader::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, Node, ValueType}, validation::validation_return::{BaseReturnValidation, ErrorType}};
+use crate::{core::spice::reader::reader_dc::Variable, graph::elements::{BadValue, DcBehavior, Element, ElementCore, ElementType, Graph, Node, ValueType}, validation::validation_return::{BaseReturnValidation, ErrorType}};
 
 
 // terminal 0 = value from ngspice, terminal 1 = its negative (current into each terminal)

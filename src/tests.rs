@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::core::spice::modes::dc_sweep_mode::DCSweepResult;
 use crate::core::spice::modes::helpers::*;
 use crate::core::spice::modes::op_mode::OpResult;
+use crate::core::spice::reader::reader_dc::parse_raw_real;
 use crate::core::spice::reader::*;
 use crate::core::spice::*;
 use crate::graph::elements::*;
@@ -1043,29 +1044,32 @@ fn sim_error_message_carries_its_text() {
 
 // ================= OpResult (no ngspice needed) =================
 
-const SERIES_RAW: &str = "Title: series
-Plotname: Operating Point
-Flags: real
-No. Variables: 5
-No. Points: 1
-Variables:
-\t0\tv(n1)\tvoltage
-\t1\tv(n2)\tvoltage
-\t2\ti(@r1[i])\tcurrent
-\t3\ti(@r2[i])\tcurrent
-\t4\ti(v1)\tcurrent
-Values:
- 0\t3.0e+03
-\t1.5e+03
-\t1.5e+02
-\t1.5e+02
-\t-1.5e+02
-";
+fn series_raw_binary() -> Vec<u8> {
+    let header = "Title: series\n\
+Plotname: Operating Point\n\
+Flags: real\n\
+No. Variables: 5\n\
+No. Points: 1\n\
+Variables:\n\
+\t0\tv(n1)\tvoltage\n\
+\t1\tv(n2)\tvoltage\n\
+\t2\ti(@r1[i])\tcurrent\n\
+\t3\ti(@r2[i])\tcurrent\n\
+\t4\ti(v1)\tcurrent\n\
+Binary:\n";
+
+    let values = [3.0e+03_f64, 1.5e+03, 1.5e+02, 1.5e+02, -1.5e+02];
+    let mut bytes = header.as_bytes().to_vec();
+    for v in values {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    bytes
+}
 
 #[test]
 fn op_result_reads_node_voltages() {
     let (g, n1, n2, _) = series();
-    let raw = parse_raw_real(SERIES_RAW).unwrap();
+    let raw = parse_raw_real(&series_raw_binary()).unwrap();
     let op = OpResult::from_raw(raw, &g, "test".to_string()).unwrap();
     assert!(close(op.get_node_voltage(&n1).unwrap(), 3000.0));
     assert!(close(op.get_node_voltage(&n2).unwrap(), 1500.0));
@@ -1077,9 +1081,53 @@ fn op_result_unknown_node_is_an_error() {
     let mut other_g = Graph::new("other");
     let foreign_node = other_g.add_node();
 
-    let raw = parse_raw_real(SERIES_RAW).unwrap();
+    let raw = parse_raw_real(&series_raw_binary()).unwrap();
     let op = OpResult::from_raw(raw, &g, "test".to_string()).unwrap();
     assert!(op.get_node_voltage(&foreign_node).is_err());
+}
+
+#[test]
+fn parse_raw_real_parses_transient_binary() {
+    let header = "Title: rc_tran\n\
+Plotname: Transient Analysis\n\
+Flags: real\n\
+No. Variables: 2\n\
+No. Points: 3\n\
+Variables:\n\
+\t0\ttime\ttime\n\
+\t1\tv(n1)\tvoltage\n\
+Binary:\n";
+
+    let points = [
+        (0.0_f64, 0.0_f64),
+        (1e-3, 3.16),
+        (2e-3, 4.32),
+    ];
+    let mut bytes = header.as_bytes().to_vec();
+    for (t, v) in points {
+        bytes.extend_from_slice(&t.to_le_bytes());
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+
+    let raw = parse_raw_real(&bytes).unwrap();
+    assert_eq!(raw["TIME"].values.len(), 3);
+    assert!(close(raw["TIME"].values[1], 1e-3));
+    assert!(close(raw["N1"].values[2], 4.32));
+}
+
+#[test]
+fn parse_raw_real_rejects_ascii_values_section() {
+    let ascii = b"Title: series\n\
+Plotname: Operating Point\n\
+Flags: real\n\
+No. Variables: 1\n\
+No. Points: 1\n\
+Variables:\n\
+\t0\tv(n1)\tvoltage\n\
+Values:\n\
+ 0\t3.0e+03\n";
+
+    assert!(parse_raw_real(ascii).is_err());
 }
 
 // ================= end to end (needs ngspice) =================

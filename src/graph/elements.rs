@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
-use crate::core::spice::reader::Variable;
+use crate::core::spice::reader::reader_dc::Variable;
 use crate::sync_cell::SyncCell;
 use crate::validation::validation_return::BaseReturnValidation;
 
@@ -169,6 +169,7 @@ pub struct Graph {
     pub name : String,
     pub elements: Vec<Arc<dyn Element>>,
     elements_index : HashMap<String , usize>, // I need to store this as it is needed in many other places ...
+    
     node_names : HashMap<String , usize>, // For O(1) look-ups for the node elements
     current_holding_ele :HashSet<String>, // Contains name of elements that has there own current
     pub nodes: Vec<Arc<Node>>,

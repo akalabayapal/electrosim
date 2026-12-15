@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     core::{
-       spice::{modes::helpers::*, reader::{Variable, VariableType}},
+       spice::{modes::helpers::*, reader::reader_dc::{Variable, VariableType}},
     }, graph::elements::{Element, Graph, Node},
 };
 
